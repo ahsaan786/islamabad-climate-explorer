@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: islamabad-climate-explorer
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn main_anycity:app --bind 0.0.0.0:$PORT --timeout 120
+    envVars:
+      - key: GEE_SERVICE_ACCOUNT_KEY
+        sync: false
+      - key: PYTHON_VERSION
+        value: 3.11.9

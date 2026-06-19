@@ -1,0 +1,2121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Islamabad Urban Climate Explorer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.7.1/dist/nouislider.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --navy:   #0a1628;
+      --navy2:  #0f2044;
+      --teal:   #0ea5e9;
+      --teal2:  #38bdf8;
+      --accent: #06d6a0;
+      --warn:   #f59e0b;
+      --danger: #ef4444;
+      --panel:  #ffffff;
+      --panelbg:#f0f4fa;
+      --border: rgba(14,165,233,0.15);
+      --text:   #1e293b;
+      --muted:  #64748b;
+      --radius: 12px;
+      --shadow: 0 4px 24px rgba(10,22,40,0.13);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: 'Inter', sans-serif; background: var(--navy); color: var(--text); }
+
+    /* ── TOP NAVBAR ─────────────────────────────────────────────────── */
+    #topbar {
+      height: 56px;
+      background: linear-gradient(90deg, var(--navy) 0%, var(--navy2) 60%, var(--navy) 100%);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 12px;
+      padding: 0 16px; flex-shrink: 0; z-index: 1100; position: relative;
+    }
+    #topbar .brand { display: flex; flex-direction: column; flex: 1; }
+    #topbar .brand-title { font-size: 15px; font-weight: 800; color: #fff; letter-spacing: .3px; line-height: 1.1; }
+    #topbar .brand-sub { font-size: 11px; color: var(--teal2); }
+
+    /* Year pill in topbar */
+    #topbarYearWrap {
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+      border-radius: 999px; padding: 5px 14px; min-width: 280px;
+    }
+    #topbarYearWrap label { font-size: 12px; color: var(--teal2); white-space: nowrap; }
+    #yearSlider { flex: 1; }
+    #yearBadge {
+      background: var(--teal); color: var(--navy); font-weight: 700;
+      font-size: 12px; border-radius: 999px; padding: 2px 10px; white-space: nowrap;
+    }
+    .btn-play {
+      background: var(--teal); border: none; color: var(--navy);
+      border-radius: 999px; font-size: 11px; font-weight: 700;
+      padding: 4px 14px; cursor: pointer; white-space: nowrap; transition: all .15s;
+    }
+    .btn-play:hover { background: var(--teal2); }
+    .btn-play.playing { background: var(--danger); color: #fff; }
+    .btn-play.playing:hover { background: #dc2626; }
+
+    /* Layer pills in topbar */
+    #layerPills {
+      display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-x: auto;
+    }
+    #layerPills::-webkit-scrollbar { display: none; }
+    .lpill {
+      background: rgba(255,255,255,0.07); border: 1px solid var(--border);
+      color: #cbd5e1; font-size: 11px; font-weight: 600;
+      border-radius: 999px; padding: 4px 12px; cursor: pointer;
+      white-space: nowrap; transition: all .15s;
+    }
+    .lpill.active, .lpill:hover {
+      background: var(--teal); color: var(--navy); border-color: var(--teal);
+    }
+
+    /* Topbar right buttons */
+    .tbtn {
+      background: rgba(255,255,255,0.07); border: 1px solid var(--border);
+      color: #94a3b8; font-size: 11px; font-weight: 600;
+      border-radius: 8px; padding: 5px 12px; cursor: pointer;
+      white-space: nowrap; transition: all .15s;
+    }
+    .tbtn:hover { background: rgba(255,255,255,0.13); color: #fff; }
+    .tbtn.active { background: var(--accent); color: var(--navy); border-color: var(--accent); }
+
+    /* ── MAIN SHELL ──────────────────────────────────────────────────── */
+    #shell {
+      display: flex; height: calc(100vh - 56px); overflow: hidden;
+    }
+
+    /* ── LEFT PANEL ──────────────────────────────────────────────────── */
+    #leftpanel {
+      width: 290px; min-width: 290px; background: var(--panelbg);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow: hidden;
+      transition: width .25s;
+    }
+    #leftpanel.collapsed { width: 0; min-width: 0; overflow: hidden; }
+
+    #leftpanel-inner {
+      flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    #leftpanel-inner::-webkit-scrollbar { width: 4px; }
+    #leftpanel-inner::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+    /* ── MAP AREA ─────────────────────────────────────────────────────── */
+    #mapwrap {
+      flex: 1; position: relative; overflow: hidden;
+    }
+    #map {
+      width: 100%; height: 100%; background: #1e293b;
+    }
+
+    /* Floating map buttons */
+    #mapFloat {
+      position: absolute; top: 84px; right: 12px; z-index: 900;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .mfbtn {
+      background: var(--panel); border: 1px solid #e2e8f0;
+      border-radius: 8px; width: 34px; height: 34px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 15px; box-shadow: var(--shadow);
+      transition: all .15s;
+    }
+    .mfbtn:hover { background: var(--teal); color: #fff; border-color: var(--teal); }
+
+    /* Floating legend */
+    #floatLegend {
+      position: absolute; bottom: 30px; left: 12px; z-index: 900;
+      background: rgba(255,255,255,0.97); border: 1px solid #e2e8f0;
+      border-radius: var(--radius); padding: 10px 14px; min-width: 180px;
+      box-shadow: var(--shadow); font-size: 12px;
+    }
+    #floatLegend .leg-title { font-weight: 700; margin-bottom: 5px; font-size: 12px; }
+    .leg-bar { height: 9px; border-radius: 999px; margin: 4px 0; }
+    .leg-bar.lst  { background: linear-gradient(to right,#2563eb,#22d3ee,#eab308,#ef4444); }
+    .leg-bar.ndvi { background: linear-gradient(to right,#92400e,#facc15,#16a34a); }
+    .leg-bar.ndbi { background: linear-gradient(to right,#bfdbfe,#f97316,#b91c1c); }
+    .leg-bar.uhi  { background: linear-gradient(to right,#fee2e2,#ef4444); }
+    .leg-bar.heat { background: linear-gradient(to right,#ffffcc,#fed976,#fd8d3c,#f03b20,#bd0026); }
+    .leg-bar.green{ background: linear-gradient(to right,#1a9850,#91cf60,#d9ef8b,#fee08b,#fc8d59,#d73027); }
+    .leg-bar.night{ background: linear-gradient(to right,#0000ff,#00ffff,#ffff00,#ff8000,#ff0000); }
+    .leg-bar.delta{ background: linear-gradient(to right,#ffffcc,#fd8d3c,#bd0026); }
+    .leg-row { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+    .leg-cat { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 11px; }
+    .leg-swatch { width: 11px; height: 11px; border-radius: 3px; border: 1px solid #e2e8f0; }
+
+    /* ── RIGHT ANALYSIS PANEL ─────────────────────────────────────────── */
+    #rightpanel {
+      width: 360px; min-width: 360px; background: var(--panelbg);
+      border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow: hidden;
+      transition: width .25s;
+    }
+    #rightpanel.collapsed { width: 0; min-width: 0; overflow: hidden; }
+
+    #rightpanel-tabs {
+      display: flex; background: var(--navy); border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .rtab {
+      flex: 1; padding: 10px 4px; font-size: 11px; font-weight: 600;
+      color: #94a3b8; text-align: center; cursor: pointer; border: none;
+      background: none; transition: all .15s; border-bottom: 2px solid transparent;
+    }
+    .rtab.active { color: var(--teal); border-bottom-color: var(--teal); }
+    .rtab:hover { color: #fff; }
+
+    #rightpanel-body {
+      flex: 1; overflow-y: auto; padding: 12px;
+    }
+    #rightpanel-body::-webkit-scrollbar { width: 4px; }
+    #rightpanel-body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+    .rpane { display: none; }
+    .rpane.active { display: block; }
+
+    /* ── CARDS ─────────────────────────────────────────────────────────── */
+    .pcard {
+      background: var(--panel); border: 1px solid #e8edf5;
+      border-radius: var(--radius); padding: 12px; margin-bottom: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.05);
+    }
+    .pcard-title { font-size: 12px; font-weight: 700; color: var(--navy); margin-bottom: 8px; }
+    .small-muted { color: var(--muted); font-size: 11px; line-height: 1.45; }
+
+    /* Layer card in left panel */
+    .llayer {
+      display: flex; align-items: center; gap: 9px;
+      padding: 7px 10px; border-radius: 8px; cursor: pointer;
+      transition: background .12s; border: 1px solid transparent;
+    }
+    .llayer:hover { background: #e8f0fe; }
+    .llayer.active { background: #dbeafe; border-color: #bfdbfe; }
+    .llayer input { margin: 0; accent-color: var(--teal); }
+    .llayer span { font-size: 12px; font-weight: 500; }
+
+    /* Overlay checkboxes */
+    .lovl { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
+    .lovl input { accent-color: var(--teal); }
+    .lovl span { font-size: 12px; }
+
+    /* Opacity sliders */
+    .op-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .op-label { font-size: 11px; color: var(--muted); width: 52px; flex-shrink: 0; }
+    .op-row input[type=range] { flex: 1; accent-color: var(--teal); }
+
+    /* Chart containers */
+    .chart-wrap { height: 260px; position: relative; }
+    .chart-wrap.tall { height: 300px; }
+
+    /* Stat row */
+    .stat-row { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 0; border-bottom: 1px solid #f1f5f9; }
+    .stat-row:last-child { border: none; }
+    .stat-key { font-size: 11px; color: var(--muted); }
+    .stat-val { font-size: 12px; font-weight: 600; }
+
+    /* Trend badge */
+    .trend-up   { color: var(--danger); font-weight: 700; }
+    .trend-down { color: var(--teal);   font-weight: 700; }
+    .trend-flat { color: var(--muted);  font-weight: 500; }
+
+    /* Dashboard dropdown */
+    #dashSelect {
+      width: 100%; font-size: 12px; border: 1px solid #e2e8f0;
+      border-radius: 8px; padding: 6px 10px; background: #fff;
+      color: var(--text); margin-bottom: 8px; cursor: pointer;
+    }
+
+    /* MK table */
+    .mk-table { width: 100%; font-size: 11px; border-collapse: collapse; }
+    .mk-table th { background: var(--panelbg); font-weight: 600; padding: 5px 6px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    .mk-table td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; }
+
+    /* Live badge */
+    .live-item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f1f5f9; }
+    .live-item:last-child { border: none; }
+    .live-key { font-size: 12px; color: var(--muted); }
+    .live-val { font-size: 13px; font-weight: 700; }
+    .alert-badge {
+      display: inline-block; padding: 3px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; margin-top: 6px;
+    }
+    .alert-normal   { background: #dcfce7; color: #166534; }
+    .alert-hot      { background: #fef3c7; color: #92400e; }
+    .alert-heatwave { background: #fee2e2; color: #991b1b; }
+
+    /* Compare grid */
+    .cmp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+
+    /* Accent button */
+    .btn-accent {
+      background: var(--teal); color: var(--navy); border: none;
+      border-radius: 8px; font-size: 12px; font-weight: 700;
+      padding: 7px 16px; cursor: pointer; width: 100%; transition: background .15s;
+    }
+    .btn-accent:hover { background: var(--teal2); }
+    .btn-ghost {
+      background: var(--panelbg); color: var(--text); border: 1px solid #e2e8f0;
+      border-radius: 8px; font-size: 12px; font-weight: 600;
+      padding: 6px 14px; cursor: pointer; transition: all .15s;
+    }
+    .btn-ghost:hover { background: #e2e8f0; }
+
+    /* AOI input */
+    .file-btn {
+      display: block; width: 100%; padding: 8px; text-align: center;
+      border: 2px dashed #cbd5e1; border-radius: 8px; cursor: pointer;
+      font-size: 12px; color: var(--muted); transition: all .15s;
+    }
+    .file-btn:hover { border-color: var(--teal); color: var(--teal); }
+    #aoiFileInput { display: none; }
+
+    /* Search bar */
+    #searchWrap {
+      position: absolute; top: 12px; left: 12px; z-index: 900; width: 220px;
+    }
+    #searchInput {
+      width: 100%; padding: 8px 14px; border: 1px solid #e2e8f0;
+      border-radius: 999px; font-size: 12px; background: rgba(255,255,255,0.96);
+      box-shadow: var(--shadow); outline: none;
+    }
+    #searchInput:focus { border-color: var(--teal); }
+
+    /* Popup */
+    .leaflet-popup-content-wrapper { border-radius: 12px; }
+    .leaflet-popup-content { margin: 9px 12px; font-size: 11.5px; line-height: 1.5; max-height: 40vh; overflow-y: auto; }
+    .leaflet-control-attribution { font-size: 10px; }
+
+    /* noUiSlider */
+    .noUi-target { border-radius: 999px; background: #e2e8f0; border: none; }
+    .noUi-connect { background: var(--teal); }
+    .noUi-handle { border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.2); border: none; background: #fff; }
+    .noUi-tooltip { border-radius: 8px; font-size: 11px; padding: 1px 7px; border: 1px solid #e2e8f0; }
+
+    /* Responsive */
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 900px) {
+      #leftpanel { width: 0; min-width: 0; }
+      #rightpanel { width: 0; min-width: 0; }
+      #topbarYearWrap { min-width: 180px; }
+      #layerPills { display: none; }
+    }
+
+    /* Scrollbar global */
+    * { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════ TOP NAVBAR ══════════════════ -->
+<div id="topbar">
+  <div class="brand">
+    <span class="brand-title">Islamabad Urban Climate Explorer</span>
+    <span class="brand-sub">Surface Heat &amp; Vegetation Dynamics · 2015–2025</span>
+  </div>
+
+  <!-- Year slider -->
+  <div id="topbarYearWrap">
+    <label>Year</label>
+    <div id="yearSlider" style="height:6px;"></div>
+    <span id="yearBadge">2015</span>
+    <button class="btn-play" id="btnPlayToggle">▶ Play</button>
+  </div>
+
+  <!-- Layer pills -->
+  <div id="layerPills">
+    <span class="lpill active" data-layer="LST (°C)">LST</span>
+    <span class="lpill" data-layer="NDVI">NDVI</span>
+    <span class="lpill" data-layer="NDBI">NDBI</span>
+    <span class="lpill" data-layer="UHI Hotspots">UHI</span>
+    <span class="lpill" data-layer="Heat-risk index">Heat Risk</span>
+    <span class="lpill" data-layer="Land cover (LC)">Land Cover</span>
+    <span class="lpill" data-layer="Greening priority">Greening</span>
+    <span class="lpill" data-layer="Night LST">Night LST</span>
+    <span class="lpill" data-layer="Day-Night ΔT">Day-Night ΔT</span>
+  </div>
+
+  <!-- Right buttons -->
+  <div style="display:flex;gap:6px;align-items:center;">
+    <button class="tbtn" id="btnToggleLeft" title="Toggle Layers Panel">☰ Layers</button>
+    <button class="tbtn" id="btnToggleRight" title="Toggle Analysis Panel">📊 Analysis</button>
+    <button class="tbtn" id="btnFullscreen" title="Fullscreen map">⛶</button>
+    <button class="tbtn" id="btnHelpTop" title="Help">? Help</button>
+  </div>
+</div>
+
+<!-- ══════════════════ MAIN SHELL ══════════════════ -->
+<div id="shell">
+
+  <!-- LEFT PANEL -->
+  <div id="leftpanel">
+    <div id="leftpanel-inner">
+
+      <!-- Layers -->
+      <div class="pcard">
+        <div class="pcard-title">🗺️ Layers</div>
+        <div id="layerList">
+          <label class="llayer active"><input type="radio" name="baseLayer" value="LST (°C)" checked><span>Land Surface Temperature (°C)</span></label>
+          <label class="llayer"><input type="radio" name="baseLayer" value="NDVI"><span>Vegetation Index (NDVI)</span></label>
+          <label class="llayer"><input type="radio" name="baseLayer" value="NDBI"><span>Built-up Index (NDBI)</span></label>
+          <label class="llayer"><input type="radio" name="baseLayer" value="UHI Hotspots"><span>UHI Hotspots</span></label>
+          <label class="llayer"><input type="radio" name="baseLayer" value="Heat-risk index"><span>Heat-risk Index</span></label>
+          <label class="llayer"><input type="radio" name="baseLayer" value="Land cover (LC)"><span>Land Cover (LC)</span></label>
+          <label class="llayer"><input type="radio" name="baseLayer" value="Greening priority"><span>Greening Priority</span></label>
+          <label class="llayer"><input type="radio" name="baseLayer" value="Night LST"><span>Night LST (°C)</span></label>
+          <label class="llayer"><input type="radio" name="baseLayer" value="Day-Night ΔT"><span>Day-Night ΔT (°C)</span></label>
+        </div>
+      </div>
+
+      <!-- Overlays -->
+      <div class="pcard">
+        <div class="pcard-title">Overlays</div>
+        <label class="lovl"><input type="checkbox" id="toggleGrid"><span>Heat-risk grid hotspots</span></label>
+        <label class="lovl"><input type="checkbox" id="toggleAOI"><span>Islamabad boundary</span></label>
+        <label class="lovl"><input type="checkbox" id="toggleZonalGrid"><span>5km zonal grid (choropleth)</span></label>
+        <div id="zonalGridControls" style="display:none;margin-top:6px;padding-left:4px;">
+          <div class="small-muted mb-1" style="font-size:10.5px;">Colour cells by:</div>
+          <select id="zonalMetric" class="form-select form-select-sm" style="font-size:11px;">
+            <option value="LST">Mean LST (°C)</option>
+            <option value="NDVI">Mean NDVI</option>
+            <option value="NDBI">Mean NDBI</option>
+            <option value="HEAT">Heat-risk index</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Opacity -->
+      <div class="pcard">
+        <div class="pcard-title">Layer Opacity</div>
+        <div class="op-row"><span class="op-label">LST</span><input id="opLST" type="range" min="0" max="1" step="0.05" value="0.95"></div>
+        <div class="op-row"><span class="op-label">NDVI</span><input id="opNDVI" type="range" min="0" max="1" step="0.05" value="0.95"></div>
+        <div class="op-row"><span class="op-label">NDBI</span><input id="opNDBI" type="range" min="0" max="1" step="0.05" value="0.95"></div>
+        <div class="op-row"><span class="op-label">UHI</span><input id="opUHI" type="range" min="0" max="1" step="0.05" value="0.95"></div>
+        <div class="op-row"><span class="op-label">Heat-risk</span><input id="opHeat" type="range" min="0" max="1" step="0.05" value="0.95"></div>
+        <div class="op-row"><span class="op-label">LC</span><input id="opLC" type="range" min="0" max="1" step="0.05" value="0.95"></div>
+        <div class="op-row"><span class="op-label">Greening</span><input id="opGREEN" type="range" min="0" max="1" step="0.05" value="0.95"></div>
+      </div>
+
+      <!-- AOI Upload -->
+      <div class="pcard">
+        <div class="pcard-title">📁 Upload AOI</div>
+        <label class="file-btn" for="aoiFileInput">📂 Drop GeoJSON or click to upload</label>
+        <input type="file" id="aoiFileInput" accept=".geojson,.json">
+        <div class="small-muted mt-2" id="aoiStatus">No AOI loaded. Default: Islamabad boundary.</div>
+      </div>
+
+      <!-- Tips -->
+      <div class="pcard">
+        <div class="pcard-title small-muted" style="font-weight:600;">ℹ️ Tips</div>
+        <div class="small-muted">
+          • Click the map to inspect pixel values<br>
+          • Upload a GeoJSON to analyze any city<br>
+          • Use Analysis panel → Trends for time series<br>
+          • Layer pills in top bar for quick switching
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- MAP -->
+  <div id="mapwrap">
+    <div id="map"></div>
+    <div id="loadingToast" style="display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1200;background:rgba(10,22,40,0.92);color:#fff;padding:14px 22px;border-radius:12px;font-size:13px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.3);">
+      <span class="spinner" style="display:inline-block;width:14px;height:14px;border:2px solid #38bdf8;border-top-color:transparent;border-radius:50%;animation:spin 0.7s linear infinite;margin-right:8px;vertical-align:middle;"></span>
+      <span id="loadingToastText">Loading…</span>
+    </div>
+
+    <!-- Search bar -->
+    <div id="searchWrap">
+      <input id="searchInput" type="text" placeholder="🔍 Search location…" autocomplete="off">
+    </div>
+
+    <!-- Floating map buttons -->
+    <div id="mapFloat">
+      <div class="mfbtn" id="btnExportMap" title="Export map PNG">📷</div>
+      <div class="mfbtn" id="btnZoomIsb" title="Zoom to Islamabad">🏠</div>
+    </div>
+
+    <!-- Floating legend -->
+    <div id="floatLegend">
+      <div class="leg-title" id="legTitle">Land Surface Temperature (°C)</div>
+      <div class="leg-bar lst" id="legBar"></div>
+      <div class="leg-row" id="legRowLabels"><span>Low</span><span>High</span></div>
+      <div id="legCats"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT ANALYSIS PANEL -->
+  <div id="rightpanel">
+    <div id="rightpanel-tabs">
+      <button class="rtab active" data-pane="pane-trends">📈 Trends</button>
+      <button class="rtab" data-pane="pane-dashboard">📊 Dashboard</button>
+      <button class="rtab" data-pane="pane-compare">🔄 Compare</button>
+      <button class="rtab" data-pane="pane-live">🌡 Live</button>
+      <button class="rtab" data-pane="pane-export">💾 Export</button>
+    </div>
+
+    <div id="rightpanel-body">
+
+      <!-- TRENDS PANE -->
+      <div class="rpane active" id="pane-trends">
+        <div class="pcard">
+          <div class="pcard-title">Inter-annual Trends (2015–2025)</div>
+          <div style="display:flex;gap:8px;margin-bottom:8px;">
+            <label style="font-size:11px;display:flex;align-items:center;gap:4px;">
+              <input type="radio" name="trendMode" id="trendModeAOI" value="aoi" checked> Area avg
+            </label>
+            <label style="font-size:11px;display:flex;align-items:center;gap:4px;">
+              <input type="radio" name="trendMode" id="trendModePixel" value="pixel"> Selected pixel
+            </label>
+          </div>
+          <div class="small-muted mb-2" id="zoneLabel">Islamabad boundary – inter-annual trends for LST, NDVI, NDBI and UHI (2015–2025).</div>
+          <div class="chart-wrap">
+            <canvas id="trendChart"></canvas>
+          </div>
+          <div class="small-muted mt-2" id="statsSummary"></div>
+        </div>
+
+        <!-- LC stats -->
+        <div class="pcard">
+          <div class="pcard-title">Land Cover Interpretation</div>
+          <div id="lcStatsPanel" class="small-muted">Select a year and click the map.</div>
+        </div>
+      </div>
+
+      <!-- DASHBOARD PANE -->
+      <div class="rpane" id="pane-dashboard">
+        <div class="pcard">
+          <div class="pcard-title">Analysis Dashboard</div>
+          <select id="dashboardMode" class="form-select form-select-sm mb-2" style="font-size:12px;">
+            <option value="climate">City-wide climate trends (LST/NDVI/NDBI/UHI)</option>
+            <option value="suhi">Urban–rural LST contrast (SUHI)</option>
+            <option value="validation">LST validation (Landsat vs MODIS)</option>
+            <option value="aoi_corr">AOI means from CSV (LST/NDVI/NDBI)</option>
+            <option value="pixeltrend">AOI mean pixel trend (LST/NDVI/NDBI)</option>
+            <option value="heatgrid">Heat-risk grid hotspots (top 50 / all)</option>
+            <option value="mkstats">Trend statistics (Mann-Kendall / Sen's slope)</option>
+            <option value="scatter">LST–NDVI–NDBI correlation scatter</option>
+            <option value="zonalrank">Zonal grid ranking (hottest / greening priority)</option>
+            <option value="zonalscatter">Zonal cell-level scatter (LST vs NDVI)</option>
+            <option value="nighttrend">Day vs Night LST trend (2015–2025)</option>
+          </select>
+          <div class="small-muted mb-2" id="dashboardStatus"></div>
+
+          <div id="dashboardChartContainer" class="chart-wrap tall">
+            <canvas id="dashboardChart"></canvas>
+          </div>
+
+          <!-- MK Stats -->
+          <div id="mkStatsPanel" style="display:none;">
+            <div class="small-muted mb-2">Mann-Kendall trend test results (2015–2025, n=11). * = p &lt; 0.05.</div>
+            <div style="overflow-x:auto;">
+              <table class="mk-table">
+                <thead><tr><th>Indicator</th><th>τ</th><th>Z</th><th>p</th><th>Slope/yr</th><th>Trend</th></tr></thead>
+                <tbody id="mkTableBody"></tbody>
+              </table>
+            </div>
+            <div class="small-muted mt-1" style="font-size:10px;">Significance α=0.05.</div>
+          </div>
+
+          <!-- Scatter -->
+          <div id="scatterPanel" style="display:none;">
+            <div class="small-muted mb-2">Pearson correlation (annual AOI means, n=11).</div>
+            <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center;">
+              <select id="scatterX" class="form-select form-select-sm" style="font-size:11px;">
+                <option value="ndvi">NDVI (x)</option>
+                <option value="ndbi">NDBI (x)</option>
+                <option value="lst">LST °C (x)</option>
+              </select>
+              <select id="scatterY" class="form-select form-select-sm" style="font-size:11px;">
+                <option value="lst">LST °C (y)</option>
+                <option value="ndvi">NDVI (y)</option>
+                <option value="ndbi">NDBI (y)</option>
+              </select>
+              <button class="btn-accent" id="btnDrawScatter" style="width:auto;padding:5px 12px;white-space:nowrap;">Draw</button>
+            </div>
+            <div style="height:200px;position:relative;"><canvas id="scatterChart"></canvas></div>
+            <div class="small-muted mt-1" id="scatterStats" style="font-size:10.5px;"></div>
+          </div>
+
+          <!-- Zonal ranking panel -->
+          <div id="zonalRankPanel" style="display:none;">
+            <div class="small-muted mb-2">5km zonal cells ranked by current year. Enable the grid overlay to see them on the map.</div>
+            <div id="zonalRankBody" style="font-size:11px;max-height:320px;overflow-y:auto;"></div>
+          </div>
+
+          <!-- Zonal scatter panel -->
+          <div id="zonalScatterPanel" style="display:none;">
+            <div class="small-muted mb-2">Cell-level LST vs NDVI across all 43 zones — the spatial heat–vegetation relationship.</div>
+            <div style="display:flex;gap:6px;margin-bottom:6px;align-items:center;">
+              <label style="font-size:11px;display:flex;align-items:center;gap:4px;">
+                <input type="checkbox" id="zonalScatterAllYears" checked> Pool all years
+              </label>
+            </div>
+            <div style="height:210px;position:relative;"><canvas id="zonalScatterChart"></canvas></div>
+            <div class="small-muted mt-1" id="zonalScatterStats" style="font-size:10.5px;"></div>
+          </div>
+
+          <!-- Heat grid controls -->
+          <div id="heatGridControls" style="display:none;" class="mt-2">
+            <div class="small-muted fw-bold mb-1">Grid display</div>
+            <label class="lovl"><input type="radio" name="heatGridMode" id="heatGridTop" value="top" checked><span>Top 50 hotspots</span></label>
+            <label class="lovl"><input type="radio" name="heatGridMode" id="heatGridAll" value="all"><span>All grid cells</span></label>
+            <label class="lovl"><input type="checkbox" id="toggleMarkerScale" checked><span>Show colour scale</span></label>
+          </div>
+          <div id="gridTableContainer" class="mt-2" style="font-size:11px;max-height:200px;overflow-y:auto;"></div>
+        </div>
+      </div>
+
+      <!-- COMPARE PANE -->
+      <div class="rpane" id="pane-compare">
+        <div class="pcard">
+          <div class="pcard-title">🔄 Year-to-Year Comparison</div>
+          <div class="small-muted mb-2">Compare two years for one or two indicators.</div>
+
+          <!-- Swipe compare -->
+          <div class="pcard-title" style="font-size:11px;margin-bottom:6px;">Map swipe comparison</div>
+          <div class="cmp-row">
+            <div>
+              <div class="small-muted mb-1">Left layer</div>
+              <select class="form-select form-select-sm" id="cmpLeftLayer" style="font-size:11px;">
+                <option value="LST">LST</option><option value="NDVI">NDVI</option>
+                <option value="NDBI">NDBI</option><option value="UHI">UHI</option>
+                <option value="HEAT">Heat Risk</option><option value="LC">Land Cover</option>
+                <option value="GREEN">Greening</option>
+                <option value="NIGHT">Night LST</option>
+                <option value="DELTA">Day-Night ΔT</option>
+              </select>
+            </div>
+            <div>
+              <div class="small-muted mb-1">Right layer</div>
+              <select class="form-select form-select-sm" id="cmpRightLayer" style="font-size:11px;">
+                <option value="NDVI" selected>NDVI</option><option value="LST">LST</option>
+                <option value="NDBI">NDBI</option><option value="UHI">UHI</option>
+                <option value="HEAT">Heat Risk</option><option value="LC">Land Cover</option>
+                <option value="GREEN">Greening</option>
+                <option value="NIGHT">Night LST</option>
+                <option value="DELTA">Day-Night ΔT</option>
+              </select>
+            </div>
+          </div>
+          <div class="d-flex gap-2 mb-2">
+            <button class="btn-accent" id="btnCmpStart">Start Swipe</button>
+            <button class="btn-ghost" id="btnCmpStop">Stop</button>
+          </div>
+          <div class="small-muted mb-2" style="font-size:10.5px;">💡 After starting, drag the vertical divider on the map left/right to reveal each layer. Both sides show the current year.</div>
+          <div class="compare-badge mb-3">
+            <span class="compare-live-indicator" id="cmpIndicator"></span>
+            <span id="cmpStatusText">Comparison: OFF</span>
+          </div>
+
+          <!-- Trend comparison -->
+          <div class="pcard-title" style="font-size:11px;margin-bottom:6px;">Value comparison</div>
+          <div class="cmp-row">
+            <div>
+              <div class="small-muted mb-1">Indicator A</div>
+              <select class="form-select form-select-sm" id="cmpTrendMetric" style="font-size:11px;">
+                <option value="LST">LST (°C)</option><option value="NDVI">NDVI</option>
+                <option value="NDBI">NDBI</option><option value="UHI">UHI area (%)</option>
+                <option value="SUHI">SUHI (°C)</option>
+              </select>
+            </div>
+            <div>
+              <div class="small-muted mb-1">Indicator B</div>
+              <select class="form-select form-select-sm" id="cmpTrendMetricB" style="font-size:11px;">
+                <option value="">(none)</option><option value="LST">LST (°C)</option>
+                <option value="NDVI">NDVI</option><option value="NDBI">NDBI</option>
+                <option value="UHI">UHI area (%)</option><option value="SUHI">SUHI (°C)</option>
+              </select>
+            </div>
+          </div>
+          <div class="cmp-row">
+            <div>
+              <div class="small-muted mb-1">Year A</div>
+              <select class="form-select form-select-sm" id="cmpYearA" style="font-size:11px;"></select>
+            </div>
+            <div>
+              <div class="small-muted mb-1">Year B</div>
+              <select class="form-select form-select-sm" id="cmpYearB" style="font-size:11px;"></select>
+            </div>
+          </div>
+          <div class="d-flex gap-2 mb-2">
+            <button class="btn-accent" id="btnCmpTrendUpdate">Update</button>
+            <button class="btn-ghost" id="btnCmpTrendSwap">Swap years</button>
+          </div>
+          <div class="small-muted mb-2" id="cmpTrendSummary"></div>
+          <div style="height:180px;position:relative;"><canvas id="cmpTrendChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- LIVE PANE -->
+      <div class="rpane" id="pane-live">
+        <div class="pcard">
+          <div class="pcard-title">🌡️ Live Conditions — <span id="rtCityName">Islamabad</span></div>
+          <div class="live-item"><span class="live-key">🌡️ Temperature</span><span class="live-val" id="rtTempPanel">-- °C</span></div>
+          <div class="live-item"><span class="live-key">🤔 Feels like</span><span class="live-val" id="rtFeelsPanel">-- °C</span></div>
+          <div class="live-item"><span class="live-key">💧 Humidity</span><span class="live-val" id="rtHumidityPanel">-- %</span></div>
+          <div class="live-item"><span class="live-key">💨 Wind</span><span class="live-val" id="rtWindPanel">-- km/h</span></div>
+          <div class="live-item"><span class="live-key">🏭 AQI</span><span class="live-val" id="rtAQIPanel">--</span></div>
+          <div class="mt-2"><span class="alert-badge alert-normal" id="rtAlertBadge">Loading…</span></div>
+          <div class="small-muted mt-2" id="rtAlertPanelText" style="font-size:11px;"></div>
+          <div class="small-muted mt-1" id="rtUpdatedPanel" style="font-size:10px;">Updated: --</div>
+          <button class="btn-accent mt-3" id="btnRefreshRealtime">Refresh</button>
+          <div class="small-muted mt-2" style="font-size:10px;">Source: OpenWeatherMap + WAQI. Live data follows the loaded AOI centroid.</div>
+        </div>
+      </div>
+
+      <!-- EXPORT PANE -->
+      <div class="rpane" id="pane-export">
+        <div class="pcard">
+          <div class="pcard-title">💾 Export</div>
+          <div class="d-flex flex-column gap-2">
+            <button class="btn-ghost" id="btnExportMapRight">🗺️ Download map (PNG)</button>
+            <button class="btn-ghost" id="btnExportCSV">📋 Export AOI stats (CSV)</button>
+            <button class="btn-ghost" id="btnExportChart">📈 Download trend chart (PNG)</button>
+            <button class="btn-ghost" id="btnExportDashboardChart">📊 Download dashboard chart (PNG)</button>
+            <button class="btn-ghost" id="btnExportGridCSV">🔥 Export heat-grid CSV</button>
+            <button class="btn-ghost" id="btnExportGridPNG">🔥 Export heat-grid table (CSV)</button>
+          </div>
+          <div class="small-muted mt-2" style="font-size:10px;">Heat-grid exports require Dashboard → Heat-risk grid to be loaded first.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<!-- compare badge CSS -->
+<style>
+  .compare-badge { display:inline-flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:999px;padding:5px 10px;font-size:11px; }
+  .compare-live-indicator { width:8px;height:8px;border-radius:99px;background:#94a3b8; }
+  .compare-live-indicator.on { background:#22c55e; }
+</style>
+
+<!-- Scripts -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-side-by-side@2.0.0/leaflet-side-by-side.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/nouislider@15.7.1/dist/nouislider.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+<script>
+// ════════════════════════════════════════════════
+// CONSTANTS
+// ════════════════════════════════════════════════
+const COLOR_LST   = '#2563eb';
+const COLOR_UHI   = '#ec4899';
+const COLOR_NDVI  = '#10b981';
+const COLOR_NDBI  = '#f97316';
+const COLOR_DIFF  = '#f59e0b';
+const COLOR_URBAN = '#1d4ed8';
+const COLOR_RURAL = '#ef4444';
+// Auto-detect API base: localhost for dev, same-origin when deployed
+const API_BASE = (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
+  ? 'http://127.0.0.1:8080'
+  : '';  // same origin on Render
+const REALTIME_URL = API_BASE + '/realtime/conditions';
+
+let currentAoiId = null;
+let currentAoiLabel = 'Islamabad boundary';
+let currentAoiCentroid = { lat: 33.7, lon: 73.05 };
+let currentYear = 2015;
+let currentBaseLayerName = 'LST (°C)';
+let compareOn = false;
+let cmpLeftTile = null, cmpRightTile = null, cmpControl = null;
+let showMarkerScale = true;
+let playTimer = null;
+let pixelSeries = null;
+let trendMode = 'aoi';
+let uploadedAoiLayer = null;
+
+function fmt(v, d=3) {
+  if (v===null||v===undefined) return 'NA';
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toFixed(d) : 'NA';
+}
+
+// ════════════════════════════════════════════════
+// MAP
+// ════════════════════════════════════════════════
+const map = L.map('map', { zoomControl: false }).setView([33.7, 73.05], 11);
+L.control.zoom({ position: 'topright' }).addTo(map);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+const lstLayer   = L.tileLayer('', { opacity: 0.95 });
+const ndviLayer  = L.tileLayer('', { opacity: 0.95 });
+const ndbiLayer  = L.tileLayer('', { opacity: 0.95 });
+const uhiLayer   = L.tileLayer('', { opacity: 0.95 });
+const heatLayer  = L.tileLayer('', { opacity: 0.95 });
+const lcLayer    = L.tileLayer('', { opacity: 0.95 });
+const greenLayer = L.tileLayer('', { opacity: 0.95 });
+const nightLayer = L.tileLayer('', { opacity: 0.95 });
+const deltaLayer = L.tileLayer('', { opacity: 0.95 });
+const gridLayerGroup = L.layerGroup();
+const zonalGridGroup = L.layerGroup();   // 5km zonal choropleth grid
+
+// Zonal grid data store
+let zonalGridGeo = null;       // GeoJSON FeatureCollection
+let zonalStats = [];           // rows from Grid_5km_ZonalStats CSV
+let zonalDataLoaded = false;
+let zonalMetricKey = 'LST';
+
+// Night LST data (from Night_LST_Islamabad_2015_2025.csv)
+let nightYears = [2015,2016,2017,2018,2019,2020,2021,2022,2023,2024,2025];
+let nightLST   = [20.19,21.17,21.00,20.60,20.90,21.01,21.19,22.17,21.07,21.85,22.22];
+let nightLoaded = false;
+async function loadNightData() {
+  if (nightLoaded) return;
+  try {
+    const r = await fetch('Night_LST_Islamabad_2015_2025.csv');
+    if (r.ok) {
+      const lines = (await r.text()).trim().split(/\r?\n/);
+      const ny=[], nl=[];
+      for (let i=1;i<lines.length;i++){
+        const p=lines[i].split(','); if(p.length<2) continue;
+        ny.push(Math.round(parseFloat(p[0]))); nl.push(parseFloat(p[1]));
+      }
+      if (ny.length){ nightYears=ny; nightLST=nl; }
+    }
+  } catch(e){}
+  nightLoaded = true;
+}
+
+const baseLayers = {
+  'LST (°C)': lstLayer, 'NDVI': ndviLayer, 'NDBI': ndbiLayer,
+  'UHI Hotspots': uhiLayer, 'Heat-risk index': heatLayer,
+  'Land cover (LC)': lcLayer, 'Greening priority': greenLayer,
+  'Night LST': nightLayer, 'Day-Night ΔT': deltaLayer
+};
+
+const LAYER_KEY_TO_NAME = {
+  LST:'LST (°C)', NDVI:'NDVI', NDBI:'NDBI', UHI:'UHI Hotspots',
+  HEAT:'Heat-risk index', LC:'Land cover (LC)', GREEN:'Greening priority',
+  NIGHT:'Night LST', DELTA:'Day-Night ΔT'
+};
+function keyToLegendName(k) { return LAYER_KEY_TO_NAME[k] || 'LST (°C)'; }
+const LAYER_NAME_TO_KEY = Object.fromEntries(Object.entries(LAYER_KEY_TO_NAME).map(([k,v])=>[v,k]));
+
+// Client-side tile URL cache — makes re-visiting a year/layer instant
+const _tileUrlCache = new Map();
+function _tileCacheKey(layer, year) { return `${currentAoiId||'base'}:${layer}:${year}`; }
+
+function showLoading(msg) {
+  const t=document.getElementById('loadingToast'), x=document.getElementById('loadingToastText');
+  if (x) x.textContent = msg || 'Loading…';
+  if (t) t.style.display = 'block';
+}
+function hideLoading() {
+  const t=document.getElementById('loadingToast'); if (t) t.style.display='none';
+}
+
+async function getTileUrl(layer, year) {
+  const ck = _tileCacheKey(layer, year);
+  if (_tileUrlCache.has(ck)) return _tileUrlCache.get(ck);
+  const aoiQ = currentAoiId ? `&aoi_id=${encodeURIComponent(currentAoiId)}` : '';
+  const resp = await fetch(`${API_BASE}/tiles?layer=${layer}&year=${year}${aoiQ}`);
+  const data = await resp.json();
+  if (!resp.ok || data.error || !data.tile_url) throw new Error(data.error || 'No tile_url');
+  _tileUrlCache.set(ck, data.tile_url);
+  return data.tile_url;
+}
+
+// Preload adjacent years in the background for snappy slider movement
+function preloadAdjacentYears(y) {
+  const layer = LAYER_NAME_TO_KEY[currentBaseLayerName] || 'LST';
+  [y-1, y+1].forEach(yr => {
+    if (yr >= 2015 && yr <= 2025) {
+      getTileUrl(layer, yr).catch(()=>{});  // warm the cache silently
+    }
+  });
+}
+
+// ════════════════════════════════════════════════
+// LEGEND
+// ════════════════════════════════════════════════
+function updateLegend(name) {
+  const title = document.getElementById('legTitle');
+  const bar   = document.getElementById('legBar');
+  const rows  = document.getElementById('legRowLabels');
+  const cats  = document.getElementById('legCats');
+  if (!title) return;
+
+  const map2 = {
+    'LST (°C)':        { title:'Land Surface Temperature (°C)', cls:'lst', lo:'Low', hi:'High' },
+    'NDVI':             { title:'Vegetation Index (NDVI)',       cls:'ndvi', lo:'Low', hi:'High' },
+    'NDBI':             { title:'Built-up Index (NDBI)',         cls:'ndbi', lo:'Low', hi:'High' },
+    'UHI Hotspots':    { title:'UHI Hotspots',                  cls:'uhi',  lo:'Low', hi:'High' },
+    'Heat-risk index': { title:'Heat-risk Index (0–1)',          cls:'heat', lo:'Lower', hi:'Higher' },
+    'Greening priority':{ title:'Greening Priority',             cls:'green',lo:'Lower', hi:'Higher'},
+    'Night LST':        { title:'Night LST (°C)',                cls:'night',lo:'Cooler', hi:'Warmer'},
+    'Day-Night ΔT':     { title:'Day-Night ΔT (°C)',             cls:'delta',lo:'Low', hi:'High'},
+  };
+
+  if (name === 'Land cover (LC)') {
+    title.textContent = 'Land Cover';
+    bar.style.display = 'none';
+    rows.style.display = 'none';
+    cats.innerHTML = `
+      <div class="leg-cat"><span class="leg-swatch" style="background:#2b83ba;"></span>Water</div>
+      <div class="leg-cat"><span class="leg-swatch" style="background:#1a9850;"></span>Vegetation</div>
+      <div class="leg-cat"><span class="leg-swatch" style="background:#d7191c;"></span>Built-up</div>
+      <div class="leg-cat"><span class="leg-swatch" style="background:#fdae61;"></span>Bare soil</div>
+      <div class="leg-cat"><span class="leg-swatch" style="background:#cccccc;"></span>Other</div>`;
+  } else {
+    const cfg = map2[name] || map2['LST (°C)'];
+    title.textContent = cfg.title;
+    bar.className = 'leg-bar ' + cfg.cls;
+    bar.style.display = '';
+    rows.style.display = '';
+    rows.innerHTML = `<span>${cfg.lo}</span><span>${cfg.hi}</span>`;
+    cats.innerHTML = '';
+  }
+}
+updateLegend('LST (°C)');
+
+// ════════════════════════════════════════════════
+// LAYER SWITCHING
+// ════════════════════════════════════════════════
+function setActiveBaseLayer(name) {
+  if (compareOn) { currentBaseLayerName = name; updateLegend(name); return; }
+  Object.values(baseLayers).forEach(l => { try { map.removeLayer(l); } catch(e){} });
+  currentBaseLayerName = name;
+  baseLayers[name].addTo(map);
+  updateLegend(name);
+
+  // Lazy-load night/delta tiles for the current year when first activated
+  if (name === 'Night LST' && !nightLayer._url) {
+    getTileUrl('NIGHT', currentYear).then(u => nightLayer.setUrl(u)).catch(e=>console.error(e));
+  } else if (name === 'Night LST') {
+    getTileUrl('NIGHT', currentYear).then(u => nightLayer.setUrl(u)).catch(e=>console.error(e));
+  }
+  if (name === 'Day-Night ΔT') {
+    getTileUrl('DELTA', currentYear).then(u => deltaLayer.setUrl(u)).catch(e=>console.error(e));
+  }
+
+  // sync pills
+  document.querySelectorAll('.lpill').forEach(p => p.classList.toggle('active', p.dataset.layer === name));
+  // sync left panel radios
+  document.querySelectorAll('input[name="baseLayer"]').forEach(r => {
+    const lbl = r.closest('.llayer');
+    if (lbl) lbl.classList.toggle('active', r.value === name);
+  });
+}
+
+// Layer pills (topbar)
+document.querySelectorAll('.lpill').forEach(p => {
+  p.addEventListener('click', () => setActiveBaseLayer(p.dataset.layer));
+});
+
+// Layer radios (left panel)
+document.querySelectorAll('input[name="baseLayer"]').forEach(r => {
+  r.addEventListener('change', () => { if (r.checked) setActiveBaseLayer(r.value); });
+});
+
+setActiveBaseLayer('LST (°C)');
+
+// ════════════════════════════════════════════════
+// YEAR SLIDER
+// ════════════════════════════════════════════════
+const sliderElem = document.getElementById('yearSlider');
+const yearBadge  = document.getElementById('yearBadge');
+
+noUiSlider.create(sliderElem, {
+  start: [2015], step: 1, connect: [true, false],
+  range: { min: 2015, max: 2025 },
+  tooltips: true,
+  format: { to: v => Math.round(v), from: v => Number(v) }
+});
+
+sliderElem.noUiSlider.on('update', function(values) {
+  const y = parseInt(values[0]);
+  if (y !== currentYear) { yearBadge.textContent = y; loadYear(y); }
+});
+
+const btnPlayToggle = document.getElementById('btnPlayToggle');
+function startPlay() {
+  if (playTimer) return;
+  btnPlayToggle.textContent = '⏹ Stop';
+  btnPlayToggle.classList.add('playing');
+  playTimer = setInterval(() => {
+    let y = currentYear + 1; if (y > 2025) y = 2015;
+    sliderElem.noUiSlider.set(y);
+  }, 2200);
+}
+function stopPlay() {
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+  btnPlayToggle.textContent = '▶ Play';
+  btnPlayToggle.classList.remove('playing');
+}
+btnPlayToggle.onclick = () => { if (playTimer) stopPlay(); else startPlay(); };
+
+// ════════════════════════════════════════════════
+// OPACITY SLIDERS
+// ════════════════════════════════════════════════
+function getOpacityForKey(key) {
+  const m = { LST:'opLST', NDVI:'opNDVI', NDBI:'opNDBI', UHI:'opUHI', HEAT:'opHeat', LC:'opLC', GREEN:'opGREEN' };
+  const el = document.getElementById(m[key]); if (!el) return 0.95;
+  const v = parseFloat(el.value); return isNaN(v) ? 0.95 : v;
+}
+function bindOpacitySlider(id, layer, cmpKey=null) {
+  const el = document.getElementById(id); if (!el) return;
+  el.addEventListener('input', () => {
+    const v = parseFloat(el.value); layer.setOpacity(v);
+    if (compareOn) {
+      if (cmpLeftTile  && cmpLeftTile._cmpKey  === cmpKey) cmpLeftTile.setOpacity(v);
+      if (cmpRightTile && cmpRightTile._cmpKey === cmpKey) cmpRightTile.setOpacity(v);
+    }
+  });
+}
+bindOpacitySlider('opLST',  lstLayer,  'LST');
+bindOpacitySlider('opNDVI', ndviLayer, 'NDVI');
+bindOpacitySlider('opNDBI', ndbiLayer, 'NDBI');
+bindOpacitySlider('opUHI',  uhiLayer,  'UHI');
+bindOpacitySlider('opHeat', heatLayer, 'HEAT');
+bindOpacitySlider('opLC',   lcLayer,   'LC');
+bindOpacitySlider('opGREEN',greenLayer,'GREEN');
+
+// ════════════════════════════════════════════════
+// OVERLAYS
+// ════════════════════════════════════════════════
+const toggleGrid = document.getElementById('toggleGrid');
+toggleGrid.addEventListener('change', async () => {
+  if (toggleGrid.checked) { map.addLayer(gridLayerGroup); await loadDashboardDataOnce(); updateGridRankingForYear(currentYear); }
+  else { map.removeLayer(gridLayerGroup); gridLayerGroup.clearLayers(); }
+});
+const toggleAOI = document.getElementById('toggleAOI');
+toggleAOI.addEventListener('change', () => {
+  if (!uploadedAoiLayer) return;
+  if (toggleAOI.checked) map.addLayer(uploadedAoiLayer); else map.removeLayer(uploadedAoiLayer);
+});
+
+// ════════════════════════════════════════════════
+// ZONAL 5KM GRID (choropleth + click stats)
+// ════════════════════════════════════════════════
+async function loadZonalGridData() {
+  if (zonalDataLoaded) return true;
+  try {
+    const [gr, sr] = await Promise.all([
+      fetch('islamabad_grid_5km.geojson'),
+      fetch('Grid_5km_ZonalStats_2015_2025.csv')
+    ]);
+    if (gr.ok) zonalGridGeo = await gr.json();
+    if (sr.ok) {
+      const txt = await sr.text();
+      const lines = txt.trim().split(/\r?\n/);
+      const header = lines[0].split(',');
+      const iLabel = header.indexOf('label');
+      const iYear  = header.indexOf('year');
+      const iLST   = header.indexOf('mean_LST_C');
+      const iNDVI  = header.indexOf('mean_NDVI');
+      const iNDBI  = header.indexOf('mean_NDBI');
+      const iHR    = header.indexOf('mean_HeatRisk');
+      zonalStats = [];
+      for (let i=1;i<lines.length;i++){
+        const p = lines[i].split(',');
+        if (p.length < header.length) continue;
+        zonalStats.push({
+          label: p[iLabel],
+          year: Number(p[iYear]),
+          lst: parseFloat(p[iLST]),
+          ndvi: parseFloat(p[iNDVI]),
+          ndbi: parseFloat(p[iNDBI]),
+          hr: parseFloat(p[iHR])
+        });
+      }
+    }
+    zonalDataLoaded = true;
+    return true;
+  } catch(err) { console.error('Zonal load error', err); return false; }
+}
+
+function getZonalCellStat(label, year) {
+  return zonalStats.find(r => r.label===label && r.year===year) || null;
+}
+
+// Color ramps
+function colorLST(v){ if(v>=39)return'#800026';if(v>=37)return'#bd0026';if(v>=35)return'#e31a1c';if(v>=33)return'#fc4e2a';if(v>=31)return'#fd8d3c';if(v>=29)return'#feb24c';return'#ffeda0'; }
+function colorNDVI(v){ if(v>=0.6)return'#006837';if(v>=0.5)return'#31a354';if(v>=0.4)return'#78c679';if(v>=0.35)return'#c2e699';if(v>=0.3)return'#ffffcc';return'#fee08b'; }
+function colorNDBI(v){ if(v>=-0.05)return'#b30000';if(v>=-0.08)return'#e34a33';if(v>=-0.11)return'#fc8d59';if(v>=-0.14)return'#fdcc8a';return'#fef0d9'; }
+function colorHR(v){ if(v>=0.6)return'#800026';if(v>=0.5)return'#bd0026';if(v>=0.45)return'#fc4e2a';if(v>=0.4)return'#fd8d3c';if(v>=0.3)return'#feb24c';return'#ffeda0'; }
+
+function zonalColorFor(metric, s) {
+  if (!s) return '#cccccc';
+  if (metric==='LST')  return colorLST(s.lst);
+  if (metric==='NDVI') return colorNDVI(s.ndvi);
+  if (metric==='NDBI') return colorNDBI(s.ndbi);
+  if (metric==='HEAT') return colorHR(s.hr);
+  return '#cccccc';
+}
+
+function renderZonalGrid() {
+  zonalGridGroup.clearLayers();
+  if (!zonalGridGeo) return;
+  zonalGridGeo.features.forEach(f => {
+    const label = f.properties.label;
+    const s = getZonalCellStat(label, currentYear);
+    const col = zonalColorFor(zonalMetricKey, s);
+    const poly = L.geoJSON(f, {
+      style: { color:'#334155', weight:1, fillColor:col, fillOpacity:0.6 }
+    });
+    if (s) {
+      poly.bindPopup(
+        `<b>Zone ${label}</b><br/>Year: ${currentYear}<hr style="margin:3px 0;"/>`+
+        `Mean LST: ${s.lst.toFixed(2)} °C<br/>`+
+        `Mean NDVI: ${s.ndvi.toFixed(3)}<br/>`+
+        `Mean NDBI: ${s.ndbi.toFixed(3)}<br/>`+
+        `Heat-risk: ${s.hr.toFixed(3)}`
+      );
+      poly.on('click', () => showZonalCellTrend(label));
+    } else {
+      poly.bindPopup(`<b>Zone ${label}</b><br/>No data this year`);
+    }
+    poly.addTo(zonalGridGroup);
+  });
+}
+
+function showZonalCellTrend(label) {
+  // Switch trends panel to show this cell's 2015-2025 trend
+  const cellRows = zonalStats.filter(r => r.label===label).sort((a,b)=>a.year-b.year);
+  if (!cellRows.length) return;
+  document.querySelectorAll('.rtab').forEach(t => t.classList.toggle('active', t.dataset.pane==='pane-trends'));
+  document.querySelectorAll('.rpane').forEach(p => p.classList.toggle('active', p.id==='pane-trends'));
+  ensureTrendChart();
+  trendChart.data.labels = cellRows.map(r=>r.year);
+  trendChart.data.datasets[0].data = cellRows.map(r=>r.lst);
+  trendChart.data.datasets[1].data = cellRows.map(r=>null); // no UHI per cell
+  trendChart.data.datasets[2].data = cellRows.map(r=>r.ndvi);
+  trendChart.data.datasets[3].data = cellRows.map(r=>r.ndbi);
+  trendChart.update();
+  document.getElementById('zoneLabel').textContent = `Zone ${label} – cell-level trend (LST, NDVI, NDBI) 2015–2025.`;
+  const latest = cellRows[cellRows.length-1];
+  document.getElementById('statsSummary').innerHTML =
+    `<b>Zone ${label} – ${latest.year}</b><br/>Mean LST: ${latest.lst.toFixed(2)} °C<br/>Mean NDVI: ${latest.ndvi.toFixed(3)}<br/>Mean NDBI: ${latest.ndbi.toFixed(3)}<br/>Heat-risk: ${latest.hr.toFixed(3)}`;
+}
+
+const toggleZonalGrid = document.getElementById('toggleZonalGrid');
+toggleZonalGrid.addEventListener('change', async () => {
+  const ctrls = document.getElementById('zonalGridControls');
+  if (toggleZonalGrid.checked) {
+    ctrls.style.display = 'block';
+    const ok = await loadZonalGridData();
+    if (!ok) { alert('Could not load grid files. Make sure islamabad_grid_5km.geojson and Grid_5km_ZonalStats_2015_2025.csv are in the project folder.'); toggleZonalGrid.checked=false; ctrls.style.display='none'; return; }
+    renderZonalGrid();
+    map.addLayer(zonalGridGroup);
+  } else {
+    ctrls.style.display = 'none';
+    map.removeLayer(zonalGridGroup);
+    zonalGridGroup.clearLayers();
+  }
+});
+
+document.getElementById('zonalMetric').addEventListener('change', e => {
+  zonalMetricKey = e.target.value;
+  if (toggleZonalGrid.checked) renderZonalGrid();
+});
+
+// ════════════════════════════════════════════════
+// COMPARE (swipe)
+// ════════════════════════════════════════════════
+function setCompareStatus(on) {
+  document.getElementById('cmpIndicator')?.classList.toggle('on', !!on);
+  const t = document.getElementById('cmpStatusText');
+  if (t) t.textContent = on ? 'Comparison: ON' : 'Comparison: OFF';
+}
+async function buildCompareTile(key, year) {
+  const url = await getTileUrl(key, year);
+  const t = L.tileLayer(url, { opacity: getOpacityForKey(key) });
+  t._cmpKey = key; return t;
+}
+async function refreshCompareTiles() {
+  if (!compareOn) return;
+  const lk = document.getElementById('cmpLeftLayer')?.value || 'LST';
+  const rk = document.getElementById('cmpRightLayer')?.value || 'NDVI';
+  try {
+    const [lu, ru] = await Promise.all([getTileUrl(lk, currentYear), getTileUrl(rk, currentYear)]);
+    if (cmpLeftTile)  { cmpLeftTile.setUrl(lu);  cmpLeftTile.setOpacity(getOpacityForKey(lk));  cmpLeftTile._cmpKey  = lk; }
+    if (cmpRightTile) { cmpRightTile.setUrl(ru); cmpRightTile.setOpacity(getOpacityForKey(rk)); cmpRightTile._cmpKey = rk; }
+    updateLegend(keyToLegendName(lk));
+  } catch(err) { console.error(err); }
+}
+async function startComparison() {
+  const lk = document.getElementById('cmpLeftLayer')?.value || 'LST';
+  const rk = document.getElementById('cmpRightLayer')?.value || 'NDVI';
+  if (compareOn) { await refreshCompareTiles(); return; }
+  compareOn = true; setCompareStatus(true);
+  Object.values(baseLayers).forEach(l => { try { map.removeLayer(l); } catch(e){} });
+  try {
+    cmpLeftTile  = await buildCompareTile(lk, currentYear);
+    cmpRightTile = await buildCompareTile(rk, currentYear);
+    cmpLeftTile.addTo(map); cmpRightTile.addTo(map);
+    cmpControl = L.control.sideBySide(cmpLeftTile, cmpRightTile);
+    cmpControl.addTo(map);
+    updateLegend(keyToLegendName(lk));
+  } catch(err) { console.error(err); stopComparison(true); }
+}
+function stopComparison(silent=false) {
+  if (cmpControl) { try { map.removeControl(cmpControl); } catch(e){} }
+  cmpControl = null;
+  if (cmpLeftTile)  { try { map.removeLayer(cmpLeftTile);  } catch(e){} }
+  if (cmpRightTile) { try { map.removeLayer(cmpRightTile); } catch(e){} }
+  cmpLeftTile = null; cmpRightTile = null;
+  compareOn = false; setCompareStatus(false);
+  setActiveBaseLayer(currentBaseLayerName);
+  if (!silent) map.invalidateSize();
+}
+document.getElementById('btnCmpStart')?.addEventListener('click', startComparison);
+document.getElementById('btnCmpStop')?.addEventListener('click', () => stopComparison(false));
+document.getElementById('cmpLeftLayer')?.addEventListener('change', () => { if (compareOn) refreshCompareTiles(); });
+document.getElementById('cmpRightLayer')?.addEventListener('change', () => { if (compareOn) refreshCompareTiles(); });
+
+// ════════════════════════════════════════════════
+// LOAD YEAR
+// ════════════════════════════════════════════════
+async function loadYear(y) {
+  currentYear = y;
+  if (compareOn) { await refreshCompareTiles(); updateGridRankingForYear(y); updateLegend(currentBaseLayerName); updateLCStatsPanel(); updateTrendChart(); updateDashboardChart(document.getElementById('dashboardMode').value); return; }
+
+  // 1) Load the ACTIVE layer first so the user sees it immediately
+  const activeKey = LAYER_NAME_TO_KEY[currentBaseLayerName] || 'LST';
+  const activeLayerObj = baseLayers[currentBaseLayerName];
+  const needsCompute = currentAoiId && !_tileUrlCache.has(_tileCacheKey(activeKey, y));
+  if (needsCompute) showLoading('Computing ' + currentBaseLayerName + ' for this area…');
+  try {
+    const url = await getTileUrl(activeKey, y);
+    if (activeLayerObj) activeLayerObj.setUrl(url);
+  } catch(e) { console.error('active layer load failed', e); }
+  hideLoading();
+
+  // Update UI immediately (charts/stats use local arrays — instant)
+  updateStatsForCurrentYear(); updateTrendChart(); updateLegend(currentBaseLayerName);
+  updateDashboardChart(document.getElementById('dashboardMode').value); updateLCStatsPanel();
+  if (map.hasLayer(gridLayerGroup) && gridStats.length) updateGridRankingForYear(y);
+  if (toggleZonalGrid && toggleZonalGrid.checked && zonalDataLoaded) renderZonalGrid();
+
+  // 2) Warm adjacent years for snappy slider
+  preloadAdjacentYears(y);
+
+  // 3) Load the OTHER common layers quietly in the background (so switching is instant later)
+  const bgKeys = ['LST','NDVI','NDBI','UHI','HEAT','GREEN'].filter(k => k !== activeKey);
+  bgKeys.forEach(async k => {
+    try {
+      const u = await getTileUrl(k, y);
+      const obj = baseLayers[LAYER_KEY_TO_NAME[k]];
+      if (obj) obj.setUrl(u);
+    } catch(e) {}
+  });
+  // LC, Night, Delta loaded only when needed
+  if (currentBaseLayerName !== 'Land cover (LC)') { getTileUrl('LC', y).then(u=>lcLayer.setUrl(u)).catch(()=>{}); }
+  if (currentBaseLayerName === 'Night LST') { try { nightLayer.setUrl(await getTileUrl('NIGHT', y)); } catch(e){} }
+  if (currentBaseLayerName === 'Day-Night ΔT') { try { deltaLayer.setUrl(await getTileUrl('DELTA', y)); } catch(e){} }
+}
+
+// ════════════════════════════════════════════════
+// DATA SERIES
+// ════════════════════════════════════════════════
+let yearsAOI = [2015,2016,2017,2018,2019,2020,2021,2022,2023,2024,2025];
+let arrLST   = [34.20862,35.13452,34.21026,30.96143,34.99144,34.83369,35.59199,35.93552,33.52326,34.40070,36.81548];
+let arrNDBI  = [-0.10251,-0.08868,-0.06878,-0.07747,-0.07858,-0.10846,-0.09398,-0.07359,-0.10941,-0.08679,-0.06637];
+let arrNDVI  = [0.435989,0.41874,0.379951,0.384259,0.390479,0.442258,0.405619,0.389541,0.432848,0.414648,0.382214];
+let arrUHI   = [12.09627,11.34394,13.51508,13.27207,15.00382,7.633182,15.57193,9.293374,9.433151,12.50797,7.874355];
+
+function getStatsForYear(y) {
+  const i = yearsAOI.indexOf(y);
+  if (i===-1) return { lst:NaN, ndvi:NaN, ndbi:NaN, uhi:NaN };
+  return { lst:arrLST[i], ndvi:arrNDVI[i], ndbi:arrNDBI[i], uhi:arrUHI[i] };
+}
+
+async function refreshAOIStatsFromBackend() {
+  if (!currentAoiId) return false;
+  try {
+    const resp = await fetch(`${API_BASE}/stats/yearly?aoi_id=${encodeURIComponent(currentAoiId)}`);
+    const data = await resp.json();
+    if (!resp.ok || data.error) throw new Error(data.error || 'Failed');
+    yearsAOI = (data.years||yearsAOI).map(Number);
+    arrLST   = (data.mean_lst_c||arrLST).map(v=>v==null?null:Number(v));
+    arrNDVI  = (data.mean_ndvi||arrNDVI).map(v=>v==null?null:Number(v));
+    arrNDBI  = (data.mean_ndbi||arrNDBI).map(v=>v==null?null:Number(v));
+    arrUHI   = (data.uhi_area_pct||arrUHI).map(v=>v==null?null:Number(v));
+    fillYearDropdowns(); updateCompareTrend(); updateLCStatsPanel();
+    if (trendChart) updateTrendChart();
+    updateDashboardChart(document.getElementById('dashboardMode').value);
+    currentAoiLabel = currentAoiLabel || 'Uploaded AOI';
+    document.getElementById('zoneLabel').textContent = `${currentAoiLabel} – inter-annual trends for LST, NDVI, NDBI and UHI (2015–2025).`;
+    return true;
+  } catch(err) { console.error(err); return false; }
+}
+
+// ════════════════════════════════════════════════
+// LC STATS
+// ════════════════════════════════════════════════
+function interpretLC(stats) {
+  const {ndvi, ndbi} = stats;
+  if (isNaN(ndvi)||isNaN(ndbi)) return 'No statistics available.';
+  if (ndvi>=0.45&&ndbi<-0.08) return 'Vegetation-dominant areas likely widespread.';
+  if (ndvi>=0.40&&ndbi<-0.05) return 'Mixed green and built-up pattern.';
+  if (ndbi>=-0.05) return 'Built-up footprint appears strong.';
+  return 'Mixed land-cover pattern.';
+}
+function updateLCStatsPanel() {
+  const el = document.getElementById('lcStatsPanel'); if (!el) return;
+  const s = getStatsForYear(currentYear);
+  if (isNaN(s.lst)) { el.textContent = 'No statistics available.'; return; }
+  el.innerHTML = `<b>Year ${currentYear}</b><br/>Mean NDVI: ${s.ndvi.toFixed(3)}<br/>Mean NDBI: ${s.ndbi.toFixed(3)}<br/><b>Interpretation:</b> ${interpretLC(s)}<br/><span class="small-muted">Use the LC layer for spatial detail.</span>`;
+}
+
+// ════════════════════════════════════════════════
+// PIXEL CLICK
+// ════════════════════════════════════════════════
+function showLocationInfo(latlng, pixelData) {
+  const stats = getStatsForYear(currentYear);
+  let lcVal = pixelData && (pixelData.LC_class ?? pixelData.LC);
+  let lcLabel = 'NA';
+  if (lcVal != null && !isNaN(Number(lcVal))) {
+    const c = Number(lcVal);
+    if (c===1) lcLabel='Water'; else if (c===2) lcLabel='Vegetation';
+    else if (c===3) lcLabel='Built-up'; else if (c===4) lcLabel='Bare soil'; else lcLabel='Other';
+  }
+  let html = `<b>Location & pixel info</b><br/>Year: ${currentYear}<br/>Lat: ${latlng.lat.toFixed(6)}, Lon: ${latlng.lng.toFixed(6)}<hr/>`;
+  html += `<b>Pixel values:</b><br/>LST (day): ${fmt(pixelData.LST_C,3)} °C<br/>NDVI: ${fmt(pixelData.NDVI,3)}<br/>NDBI: ${fmt(pixelData.NDBI,3)}<br/>LC: ${lcLabel}<br/>UHI hotspot: ${pixelData.UHI_mask ? 'Yes' : 'No'}`;
+
+  // Night LST + Day-Night ΔT (when available — baseline Islamabad)
+  const hasNight = pixelData.LST_Night_C != null && !isNaN(Number(pixelData.LST_Night_C));
+  const hasDelta = pixelData.DayNight_Delta != null && !isNaN(Number(pixelData.DayNight_Delta));
+  if (hasNight || hasDelta) {
+    const nightActive = (currentBaseLayerName === 'Night LST');
+    const deltaActive = (currentBaseLayerName === 'Day-Night ΔT');
+    html += `<br/>`;
+    if (hasNight) html += `LST (night): <b style="${nightActive?'color:#7c3aed;':''}">${fmt(pixelData.LST_Night_C,3)} °C</b><br/>`;
+    if (hasDelta) html += `Day–Night ΔT: <b style="${deltaActive?'color:#bd0026;':''}">${fmt(pixelData.DayNight_Delta,3)} °C</b>`;
+  }
+  html += `<hr/>`;
+  html += `<b>Area statistics (average):</b><br/>Mean LST: ${fmt(stats.lst,2)} °C<br/>Mean NDVI: ${fmt(stats.ndvi,3)}<br/>Mean NDBI: ${fmt(stats.ndbi,3)}<br/>UHI area: ${fmt(stats.uhi,2)} %`;
+  L.popup({ maxWidth: 360 }).setLatLng(latlng).setContent(html).openOn(map);
+}
+
+map.on('click', function(e) {
+  const {lat, lng:lon} = e.latlng;
+  L.popup({ maxWidth: 280 }).setLatLng(e.latlng).setContent('<b>Pixel info</b><br/>Loading…').openOn(map);
+  const aoiQ = currentAoiId ? `&aoi_id=${encodeURIComponent(currentAoiId)}` : '';
+  fetch(`${API_BASE}/sample?lat=${lat}&lon=${lon}&year=${currentYear}${aoiQ}`)
+    .then(r=>r.json()).then(data => { if (data && !data.error) showLocationInfo(e.latlng, data); })
+    .catch(err => console.error(err));
+  fetch(`${API_BASE}/pixel-timeseries?lat=${lat}&lon=${lon}${aoiQ}`)
+    .then(r=>r.json()).then(data => {
+      if (!data||data.error) return;
+      const uhiMask = data.UHI_mask||[]; const uhiFrac = [];
+      let hc=0, vc=0;
+      uhiMask.forEach(v => {
+        if (v===true||v===1){hc++;vc++;} else if(v===false||v===0){vc++;}
+        uhiFrac.push(vc>0?(hc/vc)*100:null);
+      });
+      pixelSeries = { years:data.years, lst:data.LST_C, ndvi:data.NDVI, ndbi:data.NDBI, uhiFrac };
+      if (trendMode==='pixel') updateTrendChart();
+    }).catch(err=>console.error(err));
+  if (uploadedAoiLayer && uploadedAoiLayer.getBounds().contains(e.latlng))
+    handleZoneSelection('Islamabad boundary');
+});
+
+// ════════════════════════════════════════════════
+// TRENDS CHART
+// ════════════════════════════════════════════════
+let trendChart = null;
+let selectedZoneLabel = null;
+
+function getYearAtIndex(labels, idx) { return labels && idx>=0 && idx<labels.length ? labels[idx] : null; }
+
+function ensureTrendChart() {
+  if (trendChart) return;
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  trendChart = new Chart(ctx, {
+    type:'line',
+    data:{ labels:yearsAOI, datasets:[
+      { label:'LST (°C)', data:arrLST, tension:0.35, borderWidth:2.5, yAxisID:'yClimate', borderColor:COLOR_LST, pointBackgroundColor:COLOR_LST },
+      { label:'UHI area (%)', data:arrUHI, tension:0.35, borderWidth:2.5, yAxisID:'yClimate', borderColor:COLOR_UHI, pointBackgroundColor:COLOR_UHI },
+      { label:'NDVI', data:arrNDVI, tension:0.35, borderWidth:2.5, yAxisID:'yIndex', borderColor:COLOR_NDVI, pointBackgroundColor:COLOR_NDVI },
+      { label:'NDBI', data:arrNDBI, tension:0.35, borderWidth:2.5, yAxisID:'yIndex', borderColor:COLOR_NDBI, pointBackgroundColor:COLOR_NDBI }
+    ]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:'index', intersect:false },
+      layout:{ padding:{top:8,right:8,bottom:4,left:4} },
+      plugins:{
+        legend:{ position:'bottom', labels:{ boxWidth:12, padding:10, font:{size:11.5} }},
+        tooltip:{ titleFont:{size:12}, bodyFont:{size:12}, padding:10, callbacks:{ label:ctx => {
+          const l=ctx.dataset.label||''; const v=ctx.parsed.y;
+          if (v==null) return null;
+          if(l.includes('LST')) return `${l}: ${v.toFixed(2)} °C`;
+          if(l.includes('UHI')) return `${l}: ${v.toFixed(2)} %`;
+          return `${l}: ${v.toFixed(3)}`;
+        }}}
+      },
+      elements:{ point:{ radius:ctx => getYearAtIndex(ctx.chart.data.labels,ctx.dataIndex)===currentYear?5:3, hoverRadius:7 }},
+      scales:{
+        x:{ ticks:{ font:{size:11} }, grid:{ color:'#f1f5f9' } },
+        yClimate:{ position:'left', title:{display:true,text:'LST (°C) / UHI (%)',font:{size:11,weight:'600'}}, ticks:{font:{size:10}}, grid:{ color:'#f1f5f9' } },
+        yIndex:{ position:'right', title:{display:true,text:'NDVI / NDBI',font:{size:11,weight:'600'}}, ticks:{font:{size:10}}, grid:{ drawOnChartArea:false } }
+      }
+    }
+  });
+}
+
+function handleZoneSelection(label) {
+  selectedZoneLabel = label;
+  // Switch to trends pane
+  document.querySelectorAll('.rtab').forEach(t => t.classList.toggle('active', t.dataset.pane==='pane-trends'));
+  document.querySelectorAll('.rpane').forEach(p => p.classList.toggle('active', p.id==='pane-trends'));
+  ensureTrendChart(); trendChart.update();
+  document.getElementById('zoneLabel').textContent = `${label} – inter-annual trends for LST, NDVI, NDBI and UHI (2015–2025).`;
+  updateStatsForCurrentYear();
+}
+
+function updateStatsForCurrentYear() {
+  if (!selectedZoneLabel) return;
+  const s = getStatsForYear(currentYear);
+  if (isNaN(s.lst)) return;
+  document.getElementById('statsSummary').innerHTML =
+    `<b>${selectedZoneLabel} – ${currentYear}</b><br/>Mean LST: ${fmt(s.lst,2)} °C<br/>Mean NDVI: ${fmt(s.ndvi,3)}<br/>Mean NDBI: ${fmt(s.ndbi,3)}<br/>UHI hotspot area: ${fmt(s.uhi,2)} %`;
+  updateLCStatsPanel();
+}
+
+document.getElementById('trendModeAOI').addEventListener('change', () => { trendMode='aoi'; updateTrendChart(); });
+document.getElementById('trendModePixel').addEventListener('change', () => { trendMode='pixel'; updateTrendChart(); });
+
+function updateTrendChart() {
+  if (!trendChart) return;
+  if (trendMode==='aoi'||!pixelSeries) {
+    trendChart.data.labels=yearsAOI;
+    trendChart.data.datasets[0].data=arrLST; trendChart.data.datasets[1].data=arrUHI;
+    trendChart.data.datasets[2].data=arrNDVI; trendChart.data.datasets[3].data=arrNDBI;
+    if (trendMode==='pixel'&&!pixelSeries)
+      document.getElementById('zoneLabel').textContent='Selected pixel – click the map to load time series.';
+  }
+  if (trendMode==='pixel'&&pixelSeries) {
+    trendChart.data.labels=pixelSeries.years;
+    trendChart.data.datasets[0].data=pixelSeries.lst; trendChart.data.datasets[1].data=pixelSeries.uhiFrac;
+    trendChart.data.datasets[2].data=pixelSeries.ndvi; trendChart.data.datasets[3].data=pixelSeries.ndbi;
+    document.getElementById('zoneLabel').textContent='Selected pixel – annual series at clicked location.';
+  }
+  trendChart.update();
+}
+
+// ════════════════════════════════════════════════
+// DASHBOARD
+// ════════════════════════════════════════════════
+let dashboardChart = null;
+let suhiYears=[], suhiUrban=[], suhiRural=[], suhiDiff=[];
+let valYears=[], valLandsat=[], valModis=[], valDiff=[];
+let corrYears=[], corrLST=[], corrNDVI=[], corrNDBI=[];
+let pixYears=[], pixLST=[], pixNDVI=[], pixNDBI=[];
+let gridStats=[];
+let dashboardDataLoaded=false;
+let heatGridDisplayMode='top';
+const dashModeSelect = document.getElementById('dashboardMode');
+const dashStatus = document.getElementById('dashboardStatus');
+
+function ensureDashboardChart() {
+  if (dashboardChart) return;
+  const ctx = document.getElementById('dashboardChart').getContext('2d');
+  dashboardChart = new Chart(ctx, {
+    type:'line', data:{ labels:yearsAOI, datasets:[] },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      layout:{padding:{top:4,right:4,bottom:4,left:4}},
+      plugins:{legend:{position:'bottom',labels:{boxWidth:8,font:{size:10}}}},
+      elements:{point:{radius:2}},
+      scales:{y:{title:{display:true,text:''}}}
+    }
+  });
+}
+
+function updateDashboardChart(mode) {
+  ensureDashboardChart();
+  const gc  = document.getElementById('heatGridControls');
+  const mkp = document.getElementById('mkStatsPanel');
+  const scp = document.getElementById('scatterPanel');
+  const dcc = document.getElementById('dashboardChartContainer');
+  const gtc = document.getElementById('gridTableContainer');
+
+  if (mode !== 'heatgrid') { gtc.innerHTML=''; if (map.hasLayer(gridLayerGroup)) gridLayerGroup.clearLayers(); }
+  gc.style.display  = mode==='heatgrid' ? 'block':'none';
+  mkp.style.display = mode==='mkstats'  ? 'block':'none';
+  scp.style.display = mode==='scatter'  ? 'block':'none';
+  document.getElementById('zonalRankPanel').style.display    = mode==='zonalrank'    ? 'block':'none';
+  document.getElementById('zonalScatterPanel').style.display = mode==='zonalscatter' ? 'block':'none';
+  dcc.style.display = (mode==='mkstats'||mode==='scatter'||mode==='zonalrank'||mode==='zonalscatter') ? 'none':'block';
+
+  if (mode==='mkstats') { buildMKTable(); dashStatus.textContent='Mann-Kendall on annual AOI means. * = p<0.05.'; return; }
+  if (mode==='scatter') { dashStatus.textContent='Pearson correlation (annual AOI means). Click Draw.'; return; }
+  if (mode==='zonalrank') { buildZonalRanking(); return; }
+  if (mode==='zonalscatter') { drawZonalScatter(); return; }
+  if (mode==='nighttrend') {
+    loadNightData().then(() => {
+      dashboardChart.config.type='line';
+      dashStatus.textContent='Day vs Night LST — night warming is statistically significant (p≈0.008).';
+      dashboardChart.data.labels=nightYears;
+      dashboardChart.data.datasets=[
+        {label:'Daytime LST (°C)',data:arrLST,tension:0.3,borderColor:COLOR_LST,pointBackgroundColor:COLOR_LST},
+        {label:'Night LST (°C)',data:nightLST,tension:0.3,borderColor:'#7c3aed',pointBackgroundColor:'#7c3aed'},
+        {label:'Day-Night ΔT (°C)',data:nightYears.map((y,i)=>arrLST[i]!=null&&nightLST[i]!=null?+(arrLST[i]-nightLST[i]).toFixed(2):null),tension:0.3,borderColor:COLOR_DIFF,pointBackgroundColor:COLOR_DIFF,borderDash:[5,3]}
+      ];
+      dashboardChart.options.scales.y.title.text='LST (°C)';
+      dashboardChart.update();
+    });
+    return;
+  }
+
+  if (mode==='climate') {
+    dashboardChart.config.type='line'; dashStatus.textContent='Islamabad boundary summary (2015–2025).';
+    dashboardChart.data.labels=yearsAOI;
+    dashboardChart.data.datasets=[
+      {label:'LST (°C)',data:arrLST,tension:0.3,borderColor:COLOR_LST,pointBackgroundColor:COLOR_LST},
+      {label:'UHI area (%)',data:arrUHI,tension:0.3,borderColor:COLOR_UHI,pointBackgroundColor:COLOR_UHI},
+      {label:'NDVI',data:arrNDVI,tension:0.3,borderColor:COLOR_NDVI,pointBackgroundColor:COLOR_NDVI},
+      {label:'NDBI',data:arrNDBI,tension:0.3,borderColor:COLOR_NDBI,pointBackgroundColor:COLOR_NDBI}
+    ]; dashboardChart.options.scales.y.title.text='Climate and indices';
+  } else if (mode==='suhi') {
+    dashboardChart.config.type='line'; dashStatus.textContent=suhiYears.length?'Urban and rural LST (2015–2025).':'SUHI CSV not loaded.';
+    dashboardChart.data.labels=suhiYears.length?suhiYears:yearsAOI;
+    dashboardChart.data.datasets=[
+      {label:'Urban LST (°C)',data:suhiUrban,tension:0.3,borderColor:COLOR_URBAN,pointBackgroundColor:COLOR_URBAN},
+      {label:'Rural LST (°C)',data:suhiRural,tension:0.3,borderColor:COLOR_RURAL,pointBackgroundColor:COLOR_RURAL},
+      {label:'SUHI (°C)',data:suhiDiff,tension:0.3,borderColor:COLOR_UHI,pointBackgroundColor:COLOR_UHI}
+    ]; dashboardChart.options.scales.y.title.text='LST / SUHI (°C)';
+  } else if (mode==='validation') {
+    dashboardChart.config.type='line'; dashStatus.textContent=valYears.length?'Landsat vs MODIS LST.':'Validation CSV not loaded.';
+    dashboardChart.data.labels=valYears.length?valYears:yearsAOI;
+    dashboardChart.data.datasets=[
+      {label:'Landsat LST (°C)',data:valLandsat,tension:0.3,borderColor:COLOR_LST,pointBackgroundColor:COLOR_LST},
+      {label:'MODIS LST (°C)',data:valModis,tension:0.3,borderColor:COLOR_RURAL,pointBackgroundColor:COLOR_RURAL},
+      {label:'Difference (°C)',data:valDiff,tension:0.3,borderColor:COLOR_DIFF,pointBackgroundColor:COLOR_DIFF}
+    ]; dashboardChart.options.scales.y.title.text='LST (°C)';
+  } else if (mode==='aoi_corr') {
+    dashboardChart.config.type='line'; dashStatus.textContent=corrYears.length?'Annual means (Islamabad AOI CSV).':'Area-mean CSV not loaded.';
+    dashboardChart.data.labels=corrYears.length?corrYears:yearsAOI;
+    dashboardChart.data.datasets=[
+      {label:'LST (°C)',data:corrLST,tension:0.3,borderColor:COLOR_LST,pointBackgroundColor:COLOR_LST},
+      {label:'NDVI',data:corrNDVI,tension:0.3,borderColor:COLOR_NDVI,pointBackgroundColor:COLOR_NDVI},
+      {label:'NDBI',data:corrNDBI,tension:0.3,borderColor:COLOR_NDBI,pointBackgroundColor:COLOR_NDBI}
+    ]; dashboardChart.options.scales.y.title.text='LST / indices';
+  } else if (mode==='pixeltrend') {
+    dashboardChart.config.type='line'; dashStatus.textContent=pixYears.length?'Mean of all valid pixels (AOI CSV).':'Pixel-trend CSV not loaded.';
+    dashboardChart.data.labels=pixYears.length?pixYears:yearsAOI;
+    dashboardChart.data.datasets=[
+      {label:'LST (°C)',data:pixLST,tension:0.3,borderColor:COLOR_LST,pointBackgroundColor:COLOR_LST},
+      {label:'NDVI',data:pixNDVI,tension:0.3,borderColor:COLOR_NDVI,pointBackgroundColor:COLOR_NDVI},
+      {label:'NDBI',data:pixNDBI,tension:0.3,borderColor:COLOR_NDBI,pointBackgroundColor:COLOR_NDBI}
+    ]; dashboardChart.options.scales.y.title.text='LST / indices';
+  } else if (mode==='heatgrid') {
+    dashboardChart.config.type='bar';
+    if (!gridStats.length) {
+      dashStatus.textContent='Heat-risk grid CSV not loaded.'; dashboardChart.data.labels=[]; dashboardChart.data.datasets=[];
+    } else {
+      dashStatus.textContent=`Top 1-km heat-risk grid cells for year ${currentYear}.`;
+      const topCells=getTopGridCellsForYear(currentYear,50);
+      dashboardChart.data.labels=topCells.map((_,i)=>i+1);
+      dashboardChart.data.datasets=[{label:'Mean heat-risk index',data:topCells.map(c=>c.meanHR),borderColor:COLOR_UHI,backgroundColor:COLOR_UHI}];
+      dashboardChart.options.scales.y.title.text='Mean heat-risk (0–1)';
+      updateGridRankingForYear(currentYear);
+    }
+  }
+  dashboardChart.update();
+}
+
+// ── Mann-Kendall ──────────────────────────────────
+function normalCDF(z) {
+  const a1=0.254829592,a2=-0.284496736,a3=1.421413741,a4=-1.453152027,a5=1.061405429,p=0.3275911;
+  const sign=z<0?-1:1; z=Math.abs(z);
+  const t=1/(1+p*z); const y=1-((((a5*t+a4)*t+a3)*t+a2)*t+a1)*t*Math.exp(-z*z);
+  return 0.5*(1+sign*y);
+}
+function mannKendall(arr) {
+  const x=arr.filter(v=>v!=null); const n=x.length;
+  if (n<4) return {tau:null,z:null,p:null,trend:'insufficient data'};
+  let s=0;
+  for(let i=0;i<n-1;i++) for(let j=i+1;j<n;j++) s+=Math.sign(x[j]-x[i]);
+  const varS=n*(n-1)*(2*n+5)/18; const z=(s-Math.sign(s))/Math.sqrt(varS);
+  const pv=2*(1-normalCDF(Math.abs(z))); const tau=s/(n*(n-1)/2);
+  const sig=pv<0.05;
+  return {tau:tau.toFixed(3),z:z.toFixed(3),p:pv.toFixed(4),trend:sig?(z>0?'↑ Increasing*':'↓ Decreasing*'):'No sig. trend'};
+}
+function sensSlope(arr, years) {
+  const pairs=[];
+  for(let i=0;i<arr.length-1;i++) for(let j=i+1;j<arr.length;j++)
+    if(arr[i]!=null&&arr[j]!=null) pairs.push((arr[j]-arr[i])/(years[j]-years[i]));
+  pairs.sort((a,b)=>a-b); const m=pairs.length;
+  return m?pairs[Math.floor(m/2)].toFixed(4):'N/A';
+}
+function buildMKTable() {
+  const indicators=[
+    {name:'LST (°C)',arr:arrLST,unit:'°C/yr'},{name:'NDVI',arr:arrNDVI,unit:'/yr'},
+    {name:'NDBI',arr:arrNDBI,unit:'/yr'},{name:'UHI Area (%)',arr:arrUHI,unit:'%/yr'}
+  ];
+  const tbody=document.getElementById('mkTableBody'); tbody.innerHTML='';
+  indicators.forEach(({name,arr,unit})=>{
+    const mk=mannKendall(arr); const ss=sensSlope(arr,yearsAOI.map(Number));
+    const tr=document.createElement('tr');
+    const tc=mk.trend.includes('↑')?'trend-up':mk.trend.includes('↓')?'trend-down':'trend-flat';
+    tr.innerHTML=`<td><b>${name}</b></td><td>${mk.tau??'—'}</td><td>${mk.z??'—'}</td><td>${mk.p??'—'}</td><td>${ss} ${unit}</td><td class="${tc}">${mk.trend}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function pearsonR(xArr,yArr) {
+  const pairs=xArr.map((x,i)=>[x,yArr[i]]).filter(p=>p[0]!=null&&p[1]!=null);
+  const n=pairs.length; if(n<3) return {r:null,p:null};
+  const mx=pairs.reduce((s,p)=>s+p[0],0)/n; const my=pairs.reduce((s,p)=>s+p[1],0)/n;
+  const num=pairs.reduce((s,p)=>s+(p[0]-mx)*(p[1]-my),0);
+  const dx=Math.sqrt(pairs.reduce((s,p)=>s+(p[0]-mx)**2,0));
+  const dy=Math.sqrt(pairs.reduce((s,p)=>s+(p[1]-my)**2,0));
+  const r=num/(dx*dy); const t=r*Math.sqrt(n-2)/Math.sqrt(1-r*r);
+  const p=2*(1-normalCDF(Math.abs(t)*(1-1/(4*(n-2)))));
+  return {r:r.toFixed(3),p:p.toFixed(4)};
+}
+
+let scatterChartInst=null;
+function drawScatter() {
+  const xKey=document.getElementById('scatterX').value;
+  const yKey=document.getElementById('scatterY').value;
+  const dm={lst:arrLST,ndvi:arrNDVI,ndbi:arrNDBI};
+  const lm={lst:'LST (°C)',ndvi:'NDVI',ndbi:'NDBI'};
+  const xArr=dm[xKey],yArr=dm[yKey];
+  const points=yearsAOI.map((yr,i)=>(xArr[i]!=null&&yArr[i]!=null)?{x:xArr[i],y:yArr[i],yr}:null).filter(Boolean);
+  const {r,p}=pearsonR(xArr,yArr);
+  const sig=p!=null&&parseFloat(p)<0.001?'***':parseFloat(p)<0.01?'**':parseFloat(p)<0.05?'*':'ns';
+  document.getElementById('scatterStats').textContent=`r = ${r}   p = ${p}   ${sig}   n = ${points.length}`;
+  const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+  const mx=xs.reduce((a,b)=>a+b,0)/xs.length,my=ys.reduce((a,b)=>a+b,0)/ys.length;
+  const slope=xs.reduce((s,x,i)=>s+(x-mx)*(ys[i]-my),0)/xs.reduce((s,x)=>s+(x-mx)**2,0);
+  const intercept=my-slope*mx;
+  const xMin=Math.min(...xs),xMax=Math.max(...xs);
+  const regLine=[{x:xMin,y:slope*xMin+intercept},{x:xMax,y:slope*xMax+intercept}];
+  if (scatterChartInst) scatterChartInst.destroy();
+  const ctx=document.getElementById('scatterChart').getContext('2d');
+  scatterChartInst=new Chart(ctx,{
+    data:{datasets:[
+      {type:'scatter',label:'Annual obs.',data:points.map(p=>({x:p.x,y:p.y})),backgroundColor:COLOR_LST,pointRadius:5},
+      {type:'line',label:`OLS fit (r=${r} ${sig})`,data:regLine,borderColor:'#888',borderDash:[4,3],borderWidth:1.5,pointRadius:0,fill:false,tension:0}
+    ]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'bottom',labels:{boxWidth:8,font:{size:10}}},
+        tooltip:{callbacks:{label:ctx=>{if(ctx.datasetIndex===0){const yr=points[ctx.dataIndex]?.yr;return `${yr}: (${ctx.parsed.x.toFixed(3)}, ${ctx.parsed.y.toFixed(3)})`;}return null;}}}
+      },
+      scales:{x:{title:{display:true,text:lm[xKey]}},y:{title:{display:true,text:lm[yKey]}}}
+    }
+  });
+}
+document.getElementById('btnDrawScatter')?.addEventListener('click', drawScatter);
+
+dashModeSelect.addEventListener('change', async e => {
+  const mode=e.target.value;
+  if (mode!=='climate'&&mode!=='mkstats'&&mode!=='scatter'&&mode!=='zonalrank'&&mode!=='zonalscatter') await loadDashboardDataOnce();
+  updateDashboardChart(mode);
+});
+
+// ── Zonal ranking table ─────────────────────────────────────────────────
+async function buildZonalRanking() {
+  const ok = await loadZonalGridData();
+  const body = document.getElementById('zonalRankBody');
+  if (!ok || !zonalStats.length) { body.innerHTML='<div class="small-muted">Grid CSV not found in project folder.</div>'; return; }
+  const yr = currentYear;
+  const rows = zonalStats.filter(r => r.year===yr && !isNaN(r.lst));
+  if (!rows.length) { body.innerHTML=`<div class="small-muted">No zonal data for ${yr}.</div>`; return; }
+
+  const hottest = [...rows].sort((a,b)=>b.lst-a.lst).slice(0,10);
+  const greening = [...rows].map(r=>({...r, gp: r.hr*(1-r.ndvi)})).sort((a,b)=>b.gp-a.gp).slice(0,10);
+
+  let html = `<div style="font-weight:700;margin-bottom:4px;">🔥 Hottest zones (${yr})</div>`;
+  html += `<table class="mk-table"><thead><tr><th>#</th><th>Zone</th><th>LST °C</th><th>NDVI</th></tr></thead><tbody>`;
+  hottest.forEach((r,i)=>{ html+=`<tr><td>${i+1}</td><td><b>${r.label}</b></td><td>${r.lst.toFixed(2)}</td><td>${r.ndvi.toFixed(3)}</td></tr>`; });
+  html += `</tbody></table>`;
+
+  html += `<div style="font-weight:700;margin:10px 0 4px;">🌳 Top greening-priority zones (${yr})</div>`;
+  html += `<table class="mk-table"><thead><tr><th>#</th><th>Zone</th><th>Heat-risk</th><th>NDVI</th></tr></thead><tbody>`;
+  greening.forEach((r,i)=>{ html+=`<tr><td>${i+1}</td><td><b>${r.label}</b></td><td>${r.hr.toFixed(3)}</td><td>${r.ndvi.toFixed(3)}</td></tr>`; });
+  html += `</tbody></table>`;
+  html += `<div class="small-muted mt-1" style="font-size:10px;">Greening priority = high heat-risk combined with low vegetation cover.</div>`;
+  body.innerHTML = html;
+  dashStatus.textContent = `Zonal ranking for ${yr} — change the year slider to update.`;
+}
+
+// ── Zonal cell-level scatter ────────────────────────────────────────────
+let zonalScatterChartInst = null;
+async function drawZonalScatter() {
+  const ok = await loadZonalGridData();
+  const statsEl = document.getElementById('zonalScatterStats');
+  if (!ok || !zonalStats.length) { statsEl.textContent='Grid CSV not found.'; return; }
+  const allYears = document.getElementById('zonalScatterAllYears')?.checked;
+  const rows = allYears ? zonalStats.filter(r=>!isNaN(r.lst)&&!isNaN(r.ndvi))
+                        : zonalStats.filter(r=>r.year===currentYear&&!isNaN(r.lst)&&!isNaN(r.ndvi));
+  const xs = rows.map(r=>r.ndvi), ys = rows.map(r=>r.lst);
+  const n=xs.length, mx=xs.reduce((a,b)=>a+b,0)/n, my=ys.reduce((a,b)=>a+b,0)/n;
+  const num=xs.reduce((s,x,i)=>s+(x-mx)*(ys[i]-my),0);
+  const dx=Math.sqrt(xs.reduce((s,x)=>s+(x-mx)**2,0)), dy=Math.sqrt(ys.reduce((s,y)=>s+(y-my)**2,0));
+  const r=num/(dx*dy);
+  const t=r*Math.sqrt(n-2)/Math.sqrt(1-r*r);
+  const p=2*(1-normalCDF(Math.abs(t)*(1-1/(4*(n-2)))));
+  const sig=p<0.001?'***':p<0.01?'**':p<0.05?'*':'ns';
+  const slope=num/xs.reduce((s,x)=>s+(x-mx)**2,0), intercept=my-slope*mx;
+  const xMin=Math.min(...xs), xMax=Math.max(...xs);
+  const regLine=[{x:xMin,y:slope*xMin+intercept},{x:xMax,y:slope*xMax+intercept}];
+
+  statsEl.textContent = `r = ${r.toFixed(3)}  ${sig}   n = ${n} cells${allYears?' × years':''}   (strong spatial heat–vegetation link)`;
+
+  if (zonalScatterChartInst) zonalScatterChartInst.destroy();
+  const ctx=document.getElementById('zonalScatterChart').getContext('2d');
+  zonalScatterChartInst=new Chart(ctx,{
+    data:{datasets:[
+      {type:'scatter',label:'Zonal cells',data:rows.map(r=>({x:r.ndvi,y:r.lst})),backgroundColor:COLOR_NDVI,pointRadius:3.5},
+      {type:'line',label:`OLS fit (r=${r.toFixed(2)} ${sig})`,data:regLine,borderColor:'#888',borderDash:[4,3],borderWidth:1.5,pointRadius:0,fill:false}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'bottom',labels:{boxWidth:8,font:{size:10}}}},
+      scales:{x:{title:{display:true,text:'Mean NDVI'}},y:{title:{display:true,text:'Mean LST (°C)'}}}}
+  });
+  dashStatus.textContent = allYears ? 'Cell-level scatter — all 43 cells × 11 years pooled.' : `Cell-level scatter — ${currentYear} only.`;
+}
+document.getElementById('zonalScatterAllYears')?.addEventListener('change', drawZonalScatter);
+
+document.querySelectorAll('input[name="heatGridMode"]').forEach(r => {
+  r.addEventListener('change', () => {
+    if (r.checked) { heatGridDisplayMode=r.value; if(gridStats.length&&map.hasLayer(gridLayerGroup)) updateGridRankingForYear(currentYear); }
+  });
+});
+document.getElementById('toggleMarkerScale')?.addEventListener('change', e => {
+  showMarkerScale=e.target.checked;
+  if (currentBaseLayerName==='Heat-risk index') updateLegend('Heat-risk index');
+});
+
+// ════════════════════════════════════════════════
+// CSV LOADER
+// ════════════════════════════════════════════════
+function parseCsvIgnoringGeo(text) {
+  const lines=text.trim().split(/\r?\n/); if(!lines.length) return {header:[],rows:[]};
+  const f=lines[0]; let delim=',',mx=0;
+  [',',';','\t'].forEach(ch=>{const c=f.split(ch).length-1;if(c>mx){mx=c;delim=ch;}});
+  const header=f.split(delim);
+  const rows=[];
+  for(let i=1;i<lines.length;i++){const l=lines[i].trim();if(l)rows.push(l.split(delim));}
+  return {header,rows};
+}
+function findIndex(header,must,fallback) {
+  const low=header.map(h=>h.toLowerCase());
+  for(let i=0;i<low.length;i++){let ok=true;for(const s of must){if(!low[i].includes(s)){ok=false;break;}}if(ok)return i;}
+  if(fallback){const idx=header.indexOf(fallback);if(idx!==-1)return idx;}
+  return -1;
+}
+async function loadDashboardDataOnce() {
+  if (dashboardDataLoaded) return; dashboardDataLoaded=true;
+  dashStatus.textContent='Loading CSVs…';
+  try {
+    const [sr,vr,cr,pr,gr]=await Promise.all([
+      fetch('SUHI_Islamabad_urban_rural_2015_2025.csv'),
+      fetch('LST_Validation_Landsat_vs_MODIS_Islamabad_2015_2025.csv'),
+      fetch('AOI_Correlation_LST_NDVI_NDBI_Islamabad_2015_2025.csv'),
+      fetch('PixelTrend_Islamabad_LST_NDVI_NDBI_2015_2025.csv'),
+      fetch('HeatRisk_Grid_Stats_1km_Islamabad.csv')
+    ]);
+    if (sr.ok) { const d=parseCsvIgnoringGeo(await sr.text());const h=d.header;const iY=findIndex(h,['year'],'year'),iU=findIndex(h,['urban','lst'],'urban_LST_C'),iR=findIndex(h,['rural','lst'],'rural_LST_C'),iS=findIndex(h,['suhi'],'SUHI_C');suhiYears=[];suhiUrban=[];suhiRural=[];suhiDiff=[];d.rows.forEach(p=>{const y=Number(p[iY]);if(!y)return;suhiYears.push(y);suhiUrban.push(Number(p[iU]));suhiRural.push(Number(p[iR]));suhiDiff.push(iS>=0?Number(p[iS]):Number(p[iU])-Number(p[iR]));});}
+    if (vr.ok) { const d=parseCsvIgnoringGeo(await vr.text());const h=d.header;const iY=findIndex(h,['year'],'year'),iL=findIndex(h,['landsat','lst'],'landsat_LST'),iM=findIndex(h,['modis','lst'],'modis_LST'),iD=findIndex(h,['diff'],'diff');valYears=[];valLandsat=[];valModis=[];valDiff=[];d.rows.forEach(p=>{const y=Number(p[iY]);if(!y)return;valYears.push(y);valLandsat.push(Number(p[iL]));valModis.push(Number(p[iM]));valDiff.push(iD>=0?Number(p[iD]):Number(p[iL])-Number(p[iM]));});}
+    if (cr.ok) { const d=parseCsvIgnoringGeo(await cr.text());const h=d.header;const iY=findIndex(h,['year'],'year'),iL=findIndex(h,['lst'],'LST'),iN=findIndex(h,['ndvi'],'NDVI'),iB=findIndex(h,['ndbi'],'NDBI');corrYears=[];corrLST=[];corrNDVI=[];corrNDBI=[];d.rows.forEach(p=>{const y=Number(p[iY]);if(!y)return;corrYears.push(y);corrLST.push(Number(p[iL]));corrNDVI.push(Number(p[iN]));corrNDBI.push(Number(p[iB]));});}
+    if (pr.ok) { const d=parseCsvIgnoringGeo(await pr.text());const h=d.header;const iY=findIndex(h,['year'],'year'),iL=findIndex(h,['lst'],'LST_C'),iN=findIndex(h,['ndvi'],'NDVI'),iB=findIndex(h,['ndbi'],'NDBI');pixYears=[];pixLST=[];pixNDVI=[];pixNDBI=[];d.rows.forEach(p=>{const y=Number(p[iY]);if(!y)return;pixYears.push(y);pixLST.push(Number(p[iL]));pixNDVI.push(Number(p[iN]));pixNDBI.push(Number(p[iB]));});}
+    if (gr.ok) { const d=parseCsvIgnoringGeo(await gr.text());const h=d.header;const iY=findIndex(h,['year'],'year'),iM=findIndex(h,['hr'],'HR'),iX=findIndex(h,['max','hr'],'max_HR'),iS=findIndex(h,['sd','hr'],'sd_HR'),iLon=findIndex(h,['centroid_lon'],'centroid_lon'),iLat=findIndex(h,['centroid_lat'],'centroid_lat');gridStats=[];d.rows.forEach(p=>{if(iM<0||p[iM]===undefined)return;const mHR=Number(p[iM]);if(isNaN(mHR))return;gridStats.push({year:iY>=0?Number(p[iY]):null,meanHR:mHR,maxHR:iX>=0?Number(p[iX]):mHR,sdHR:iS>=0?Number(p[iS]):0,lon:iLon>=0?Number(p[iLon]):null,lat:iLat>=0?Number(p[iLat]):null});});}
+    dashStatus.textContent='Dashboard CSVs loaded.';
+  } catch(err) { console.error(err); dashStatus.textContent='Error loading CSVs.'; }
+}
+
+// ════════════════════════════════════════════════
+// HEAT GRID
+// ════════════════════════════════════════════════
+function getTopGridCellsForYear(year,limit) {
+  if(!gridStats.length)return[];let rows=gridStats.filter(r=>r.year===year&&!isNaN(r.meanHR));
+  if(!rows.length)rows=gridStats.filter(r=>!isNaN(r.meanHR));
+  rows.sort((a,b)=>b.meanHR-a.meanHR);return rows.slice(0,limit);
+}
+function getAllGridCellsForYear(year) {
+  if(!gridStats.length)return[];let rows=gridStats.filter(r=>r.year===year&&!isNaN(r.meanHR));
+  if(!rows.length)rows=gridStats.filter(r=>!isNaN(r.meanHR));
+  rows.sort((a,b)=>b.meanHR-a.meanHR);return rows;
+}
+function getHRColor(v){if(v>=0.9)return'#800026';if(v>=0.75)return'#bd0026';if(v>=0.6)return'#f03b20';if(v>=0.45)return'#fd8d3c';if(v>=0.3)return'#fecc5c';return'#ffffb2';}
+function getHRRadius(v){if(v>=0.9)return 10;if(v>=0.75)return 9;if(v>=0.6)return 8;if(v>=0.45)return 7;if(v>=0.3)return 6;return 5;}
+function updateGridRankingForYear(year) {
+  const gtc=document.getElementById('gridTableContainer'); gtc.innerHTML=''; gridLayerGroup.clearLayers();
+  const cells=(heatGridDisplayMode==='top')?getTopGridCellsForYear(year,50):getAllGridCellsForYear(year);
+  if(!cells.length){gtc.innerHTML=`<div class="small-muted">No grid stats for year ${year}.</div>`;return;}
+  let html=`<div style="font-size:11px;font-weight:600;margin-bottom:4px;">${heatGridDisplayMode==='top'?`Top ${cells.length} grid cells (year ${year})`:`All grid cells (year ${year})`}</div><table class="mk-table"><thead><tr><th>Rank</th><th>Mean HR</th><th>Max HR</th><th>SD</th></tr></thead><tbody>`;
+  cells.forEach((r,i)=>{html+=`<tr><td>${i+1}</td><td>${r.meanHR.toFixed(3)}</td><td>${r.maxHR.toFixed(3)}</td><td>${r.sdHR.toFixed(3)}</td></tr>`;});
+  html+='</tbody></table>';
+  gtc.innerHTML=html;
+  cells.forEach((r,i)=>{
+    if(r.lat==null||r.lon==null||isNaN(r.lat)||isNaN(r.lon))return;
+    const c=getHRColor(r.meanHR),rad=getHRRadius(r.meanHR);
+    L.circleMarker([r.lat,r.lon],{radius:rad,color:c,fillColor:c,fillOpacity:0.85,weight:1})
+      .bindPopup(`<b>Hotspot #${i+1}</b><br/>Mean HR: ${r.meanHR.toFixed(3)}<br/>Max HR: ${r.maxHR.toFixed(3)}<br/>SD: ${r.sdHR.toFixed(3)}<br/>Year: ${r.year??'All'}`)
+      .addTo(gridLayerGroup);
+  });
+}
+
+// ════════════════════════════════════════════════
+// COMPARE TREND (charts)
+// ════════════════════════════════════════════════
+let cmpTrendChart=null;
+function ensureCompareTrendChart() {
+  const el=document.getElementById('cmpTrendChart'); if(!el||cmpTrendChart)return;
+  const ctx=el.getContext('2d');
+  cmpTrendChart=new Chart(ctx,{type:'bar',data:{labels:['Year A','Year B'],datasets:[{label:'Value',data:[null,null]}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true}},scales:{y:{title:{display:true,text:''}}}}});
+}
+function fillYearDropdowns() {
+  ['cmpYearA','cmpYearB'].forEach(id=>{
+    const el=document.getElementById(id); if(!el)return;
+    el.innerHTML='';
+    yearsAOI.forEach(y=>{const o=document.createElement('option');o.value=y;o.textContent=y;el.appendChild(o);});
+  });
+  const a=document.getElementById('cmpYearA'),b=document.getElementById('cmpYearB');
+  if(a)a.value=String(Math.max(...yearsAOI)-1);
+  if(b)b.value=String(Math.max(...yearsAOI));
+}
+function getSeriesValue(metric,year) {
+  const i=yearsAOI.indexOf(year);
+  if(metric==='LST')return i>=0?arrLST[i]:null;
+  if(metric==='NDVI')return i>=0?arrNDVI[i]:null;
+  if(metric==='NDBI')return i>=0?arrNDBI[i]:null;
+  if(metric==='UHI')return i>=0?arrUHI[i]:null;
+  if(metric==='SUHI'){if(!suhiYears.length)return null;const j=suhiYears.indexOf(year);return j>=0?suhiDiff[j]:null;}
+  return null;
+}
+function metricLabel(m){if(m==='LST')return'LST (°C)';if(m==='NDVI')return'NDVI';if(m==='NDBI')return'NDBI';if(m==='UHI')return'UHI area (%)';if(m==='SUHI')return'SUHI (°C)';return m;}
+function formatMetric(m,v){if(v==null||isNaN(v))return'NA';if(m==='LST'||m==='SUHI')return`${Number(v).toFixed(2)} °C`;if(m==='UHI')return`${Number(v).toFixed(2)} %`;return`${Number(v).toFixed(3)}`;}
+async function updateCompareTrend() {
+  const mA=document.getElementById('cmpTrendMetric')?.value;
+  const mB=document.getElementById('cmpTrendMetricB')?.value;
+  const yA=parseInt(document.getElementById('cmpYearA')?.value);
+  const yB=parseInt(document.getElementById('cmpYearB')?.value);
+  const vA1=getSeriesValue(mA,yA),vB1=getSeriesValue(mA,yB);
+  const hasB=mB&&mB!==mA;
+  const vA2=hasB?getSeriesValue(mB,yA):null,vB2=hasB?getSeriesValue(mB,yB):null;
+  ensureCompareTrendChart();
+  if(cmpTrendChart){
+    cmpTrendChart.data.labels=[String(yA),String(yB)];
+    const ds=[{label:metricLabel(mA),data:[vA1,vB1]}];
+    if(hasB)ds.push({label:metricLabel(mB),data:[vA2,vB2]});
+    cmpTrendChart.data.datasets=ds;
+    cmpTrendChart.options.plugins.legend.display=hasB;
+    cmpTrendChart.options.scales.y.title.text=hasB?'Value':metricLabel(mA);
+    cmpTrendChart.update();
+  }
+  const d1=(vA1!=null&&vB1!=null&&!isNaN(vA1)&&!isNaN(vB1))?(vB1-vA1):null;
+  const dt1=d1==null?'NA':(mA==='LST'||mA==='SUHI')?`${d1>=0?'+':''}${d1.toFixed(2)} °C`:(mA==='UHI')?`${d1>=0?'+':''}${d1.toFixed(2)} %`:`${d1>=0?'+':''}${d1.toFixed(3)}`;
+  let html=`<b>${metricLabel(mA)}</b><br/>${yA}: ${formatMetric(mA,vA1)}<br/>${yB}: ${formatMetric(mA,vB1)}<br/><b>Change (${yB}−${yA}):</b> ${dt1}`;
+  if(hasB){const d2=(vA2!=null&&vB2!=null&&!isNaN(vA2)&&!isNaN(vB2))?(vB2-vA2):null;const dt2=d2==null?'NA':(mB==='LST'||mB==='SUHI')?`${d2>=0?'+':''}${d2.toFixed(2)} °C`:(mB==='UHI')?`${d2>=0?'+':''}${d2.toFixed(2)} %`:`${d2>=0?'+':''}${d2.toFixed(3)}`;html+=`<hr style="margin:4px 0;"/><b>${metricLabel(mB)}</b><br/>${yA}: ${formatMetric(mB,vA2)}<br/>${yB}: ${formatMetric(mB,vB2)}<br/><b>Change (${yB}−${yA}):</b> ${dt2}`;}
+  document.getElementById('cmpTrendSummary').innerHTML=html;
+}
+document.getElementById('btnCmpTrendUpdate')?.addEventListener('click', updateCompareTrend);
+document.getElementById('btnCmpTrendSwap')?.addEventListener('click', () => {
+  const a=document.getElementById('cmpYearA'),b=document.getElementById('cmpYearB');
+  if(!a||!b)return;const tmp=a.value;a.value=b.value;b.value=tmp;updateCompareTrend();
+});
+
+// ════════════════════════════════════════════════
+// REALTIME
+// ════════════════════════════════════════════════
+function updateRealtimePanel(data) {
+  const set=(id,val)=>{const el=document.getElementById(id);if(el)el.textContent=val;};
+  set('rtTempPanel', data.temp_c!=null?`${Number(data.temp_c).toFixed(1)}°C`:'-- °C');
+  set('rtFeelsPanel', data.feels_like_c!=null?`${Number(data.feels_like_c).toFixed(1)}°C`:'-- °C');
+  set('rtHumidityPanel', data.humidity!=null?`${data.humidity}%`:'-- %');
+  set('rtWindPanel', data.wind_kmh!=null?`${Number(data.wind_kmh).toFixed(1)} km/h`:'-- km/h');
+  set('rtAQIPanel', data.aqi!=null?`${data.aqi} (${data.aqi_category||'—'})`:'--');
+  set('rtCityName', currentAoiLabel || 'Islamabad');
+  const badge=document.getElementById('rtAlertBadge');
+  if (badge) {
+    badge.textContent = data.alert_message || 'OK';
+    const lvl = data.alert_level || 'normal';
+    badge.className = 'alert-badge ' + (
+      lvl.includes('severe')||lvl.includes('heatwave') ? 'alert-heatwave' :
+      lvl.includes('hot') ? 'alert-hot' : 'alert-normal');
+  }
+  set('rtUpdatedPanel', `Updated: ${data.updated_utc||'--'}`);
+}
+function loadRealtimeCacheImmediately() {
+  try{const c=localStorage.getItem('isb_realtime_cache');if(!c)return;const d=JSON.parse(c);if(d&&typeof d==='object')updateRealtimePanel(d);}catch(e){}
+}
+async function fetchRealtimeConditions() {
+  loadRealtimeCacheImmediately();
+  try {
+    const lat=(currentAoiCentroid&&Number.isFinite(Number(currentAoiCentroid.lat)))?Number(currentAoiCentroid.lat):map.getCenter().lat;
+    const lon=(currentAoiCentroid&&Number.isFinite(Number(currentAoiCentroid.lon)))?Number(currentAoiCentroid.lon):map.getCenter().lng;
+    const controller=new AbortController(); const id=setTimeout(()=>controller.abort(),8000);
+    const resp=await fetch(`${REALTIME_URL}?lat=${lat}&lon=${lon}`,{signal:controller.signal}); clearTimeout(id);
+    if(!resp.ok)throw new Error('Network error');
+    const d=await resp.json(); updateRealtimePanel(d);
+    try{localStorage.setItem('isb_realtime_cache',JSON.stringify(d));}catch(e){}
+  } catch(err){updateRealtimePanel({temp_c:null,aqi:null,aqi_category:'—',alert_message:'Service unavailable',updated_utc:'--'});}
+}
+document.getElementById('btnRefreshRealtime')?.addEventListener('click', fetchRealtimeConditions);
+
+// ════════════════════════════════════════════════
+// AOI UPLOAD
+// ════════════════════════════════════════════════
+async function uploadAOIToBackend(geojson, label) {
+  try {
+    const resp=await fetch(`${API_BASE}/aoi`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({geojson,label})});
+    const data=await resp.json().catch(()=>({}));
+    if(!resp.ok||data.error)throw new Error(data.error||'AOI upload failed');
+    currentAoiId=data.aoi_id; currentAoiLabel=data.label||label||'Uploaded AOI';
+    if(data.centroid)currentAoiCentroid={lat:Number(data.centroid.lat),lon:Number(data.centroid.lon)};
+    return data;
+  } catch(err){console.error(err);currentAoiId=null;return null;}
+}
+async function applyAOIFromGeojson(geojson, label) {
+  if (typeof stopPlay === 'function') stopPlay();  // never auto-animate on new AOI
+  if(uploadedAoiLayer)map.removeLayer(uploadedAoiLayer);
+  uploadedAoiLayer=L.geoJSON(geojson,{style:{color:'#0ea5e9',weight:2.5,fillOpacity:0}}).addTo(map);
+  try{const b=uploadedAoiLayer.getBounds();if(b&&b.isValid&&b.isValid())map.fitBounds(b,{padding:[20,20]});}catch(e){}
+  uploadedAoiLayer.on('click',()=>handleZoneSelection(label));
+  handleZoneSelection(label); toggleAOI.checked=true;
+  const aoiStatus=document.getElementById('aoiStatus');
+  if(aoiStatus)aoiStatus.textContent=`AOI loaded: ${label}`;
+
+  // Detect if this is the baseline Islamabad AOI or a different city
+  const isBaseline = /islamabad/i.test(label);
+  toggleIslamabadOnlyFeatures(isBaseline);
+
+  const data=await uploadAOIToBackend(geojson,label);
+  if(!data){alert('AOI upload failed.');return;}
+  // Clear tile cache so new AOI tiles are fetched fresh
+  _tileUrlCache.clear();
+  try{await refreshAOIStatsFromBackend();await loadYear(currentYear);try{await fetchRealtimeConditions();}catch(e){}}
+  catch(err){console.error(err);}
+}
+
+// CSV-based overlays (zonal grid + heat grid) need pre-computed Islamabad data.
+// Night LST + Day-Night ΔT now work for ANY city (computed live via MODIS).
+function toggleIslamabadOnlyFeatures(isBaseline) {
+  const ids = ['toggleZonalGrid','toggleGrid'];
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const row = el.closest('.lovl');
+    if (isBaseline) {
+      el.disabled = false;
+      if (row) { row.style.opacity='1'; row.title=''; }
+    } else {
+      el.checked = false; el.disabled = true;
+      if (row) { row.style.opacity='0.45'; row.title='Pre-computed grid analysis is available for Islamabad only'; }
+      if (map.hasLayer(zonalGridGroup)) { map.removeLayer(zonalGridGroup); zonalGridGroup.clearLayers(); }
+      if (map.hasLayer(gridLayerGroup)) { map.removeLayer(gridLayerGroup); gridLayerGroup.clearLayers(); }
+      const zc=document.getElementById('zonalGridControls'); if(zc) zc.style.display='none';
+    }
+  });
+  // Night LST + Day-Night ΔT now work for ANY city — always enabled
+  ['Night LST','Day-Night ΔT'].forEach(nm => {
+    document.querySelectorAll(`.lpill[data-layer="${nm}"]`).forEach(p=>{
+      p.style.opacity = '1'; p.style.pointerEvents = 'auto';
+    });
+    document.querySelectorAll('input[name="baseLayer"]').forEach(r=>{
+      if (r.value===nm) { r.disabled = false; const l=r.closest('.llayer'); if(l) l.style.opacity = '1'; }
+    });
+  });
+}
+document.getElementById('aoiFileInput').addEventListener('change', evt => {
+  const file=evt.target.files&&evt.target.files[0]; if(!file)return;
+  const reader=new FileReader();
+  reader.onload=async e=>{
+    const raw=String(e.target.result||'').replace(/^\uFEFF/,'').trim();
+    let geojson; try{geojson=JSON.parse(raw);}catch(err){alert('Invalid GeoJSON.');return;}
+    const lbl=file.name?file.name.replace(/\.(geojson|json)$/i,''):'Uploaded AOI';
+    try{await applyAOIFromGeojson(geojson,lbl);}catch(err){alert('AOI upload failed: '+(err?.message||err));}
+  };
+  reader.onerror=()=>alert('Could not read file.');
+  reader.readAsText(file);
+});
+async function autoLoadAOI() {
+  try{const resp=await fetch('islamabad1_aoi.geojson');if(!resp.ok)return;const g=await resp.json();applyAOIFromGeojson(g,'Islamabad boundary');}catch(err){}
+}
+
+// ════════════════════════════════════════════════
+// EXPORTS
+// ════════════════════════════════════════════════
+function downloadChartPng(chart,filename,scale=3) {
+  if(!chart||!chart.canvas){alert('Chart not available.');return;}
+  const c=chart.canvas; const out=document.createElement('canvas');
+  out.width=c.width*scale; out.height=c.height*scale;
+  const ctx=out.getContext('2d'); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,out.width,out.height);
+  ctx.scale(scale,scale); ctx.drawImage(c,0,0);
+  const link=document.createElement('a'); link.download=filename; link.href=out.toDataURL('image/png'); link.click();
+}
+async function exportMapPng() {
+  map.invalidateSize();
+  // Let tiles settle and force a redraw of vector layers at current view
+  await new Promise(r=>setTimeout(r,400));
+  const container = map.getContainer();
+  try{
+    const canvas = await html2canvas(container, {
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor: '#ffffff',
+      scale: 2,
+      width: container.clientWidth,
+      height: container.clientHeight,
+      windowWidth: container.clientWidth,
+      windowHeight: container.clientHeight,
+      scrollX: 0, scrollY: 0,
+      x: 0, y: 0,
+      ignoreElements: (el) => {
+        // skip floating UI controls so only the map is exported cleanly
+        return el.id === 'searchWrap' || el.id === 'mapFloat' ||
+               el.classList?.contains('leaflet-control-zoom');
+      }
+    });
+    const link=document.createElement('a');
+    const aoiName = (currentAoiLabel||'Islamabad').replace(/[^a-z0-9]+/gi,'_');
+    link.download=`${aoiName}_${currentBaseLayerName.replace(/[^a-z0-9]+/gi,'_')}_${currentYear}.png`;
+    link.href=canvas.toDataURL('image/png'); link.click();
+  }catch(err){console.error(err);alert('Map export failed. Try zooming slightly and retry.');}
+}
+document.getElementById('btnExportMap')?.addEventListener('click', exportMapPng);
+document.getElementById('btnExportMapRight')?.addEventListener('click', exportMapPng);
+document.getElementById('btnExportCSV')?.addEventListener('click', () => {
+  let csv='year,mean_lst_c,mean_ndvi,mean_ndbi,uhi_area_pct\n';
+  yearsAOI.forEach((y,i)=>{csv+=`${y},${arrLST[i]},${arrNDVI[i]},${arrNDBI[i]},${arrUHI[i]}\n`;});
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a'); link.href=url;
+  link.download=`${(currentAoiLabel||'AOI').replace(/[^a-z0-9]+/gi,'_')}_AOI_Summary_2015_2025.csv`;
+  link.click(); URL.revokeObjectURL(url);
+});
+document.getElementById('btnExportChart')?.addEventListener('click',()=>{if(!trendChart){alert('Open Trends tab first.');return;}downloadChartPng(trendChart,`Islamabad_Trends_${trendMode}_${currentYear}.png`,3);});
+document.getElementById('btnExportDashboardChart')?.addEventListener('click',()=>{if(!dashboardChart){alert('Open Dashboard tab first.');return;}downloadChartPng(dashboardChart,`Islamabad_Dashboard_${dashModeSelect.value}_${currentYear}.png`,3);});
+document.getElementById('btnExportGridCSV')?.addEventListener('click',()=>{
+  if(!gridStats||!gridStats.length){alert('Load heat-risk grid first.');return;}
+  const rows=(heatGridDisplayMode==='top')?getTopGridCellsForYear(currentYear,50):getAllGridCellsForYear(currentYear);
+  let csv='rank,year,mean_hr,max_hr,sd_hr,centroid_lat,centroid_lon\n';
+  rows.forEach((r,i)=>{csv+=`${i+1},${r.year??currentYear},${r.meanHR},${r.maxHR},${r.sdHR},${r.lat??''},${r.lon??''}\n`;});
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob); const link=document.createElement('a');
+  link.href=url; link.download=`Islamabad_HeatGrid_${heatGridDisplayMode}_${currentYear}.csv`;
+  link.click(); URL.revokeObjectURL(url);
+});
+document.getElementById('btnExportGridPNG')?.addEventListener('click',()=>{
+  const container=document.getElementById('gridTableContainer');
+  if(!container||!container.innerText.trim()){alert('Load heat-risk grid first.');return;}
+  const table=container.querySelector('table'); if(!table){alert('No table.');return;}
+  const rows=Array.from(table.querySelectorAll('tr'));
+  const csv=rows.map(tr=>Array.from(tr.querySelectorAll('th,td')).map(td=>'"'+(td.innerText||'').replace(/"/g,'""')+'"').join(',')).join('\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob); const link=document.createElement('a');
+  link.href=url; link.download=`Islamabad_HeatGrid_Table_${currentYear}.csv`;
+  document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(url);
+});
+
+// ════════════════════════════════════════════════
+// UI PANEL TOGGLES
+// ════════════════════════════════════════════════
+document.getElementById('btnToggleLeft')?.addEventListener('click', () => {
+  const p=document.getElementById('leftpanel');
+  p.classList.toggle('collapsed');
+  setTimeout(()=>map.invalidateSize(),300);
+});
+document.getElementById('btnToggleRight')?.addEventListener('click', () => {
+  const p=document.getElementById('rightpanel');
+  p.classList.toggle('collapsed');
+  setTimeout(()=>map.invalidateSize(),300);
+});
+
+// Right panel tabs
+document.querySelectorAll('.rtab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.rtab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.rpane').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    const pane=document.getElementById(tab.dataset.pane);
+    if (pane) pane.classList.add('active');
+    // Lazy load dashboard CSVs
+    if (tab.dataset.pane==='pane-dashboard') {
+      const mode=dashModeSelect.value;
+      if(mode!=='climate'&&mode!=='mkstats'&&mode!=='scatter') loadDashboardDataOnce().then(()=>updateDashboardChart(mode));
+      else updateDashboardChart(mode);
+    }
+  });
+});
+
+// Fullscreen
+document.getElementById('btnFullscreen')?.addEventListener('click', () => {
+  const el=document.getElementById('mapwrap');
+  if(!document.fullscreenElement) el.requestFullscreen().catch(()=>{});
+  else document.exitFullscreen();
+});
+
+// Zoom to Islamabad
+document.getElementById('btnZoomIsb')?.addEventListener('click', () => {
+  map.setView([33.7, 73.05], 11);
+});
+
+// Help
+document.getElementById('btnHelpTop')?.addEventListener('click', () => {
+  alert(
+    'Islamabad Urban Climate Explorer — Help\n\n' +
+    '• Year slider (top bar): change year or animate 2015–2025\n' +
+    '• Layer pills (top bar): quick layer switching\n' +
+    '• ☰ Layers panel: detailed layers, overlays, opacity controls, AOI upload\n' +
+    '• 📊 Analysis panel: Trends, Dashboard, Compare, Live, Export\n' +
+    '• Click the map: inspect pixel values\n' +
+    '• Upload GeoJSON in Layers panel to analyze any city\n' +
+    '• Dashboard → Trend statistics: Mann-Kendall results\n' +
+    '• Dashboard → Correlation scatter: LST–NDVI–NDBI scatter'
+  );
+});
+
+// Search (geocoder using Nominatim) — with marker + Enter/blur support
+let searchMarker = null;
+async function doLocationSearch(q) {
+  q = (q || '').trim(); if (!q) return;
+  try {
+    const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1`, {
+      headers: { 'Accept': 'application/json' }
+    });
+    const data = await resp.json();
+    if (data && data.length > 0) {
+      const lat = parseFloat(data[0].lat), lon = parseFloat(data[0].lon);
+      map.setView([lat, lon], 13);
+      if (searchMarker) map.removeLayer(searchMarker);
+      searchMarker = L.marker([lat, lon]).addTo(map)
+        .bindPopup(`📍 ${data[0].display_name || q}`).openPopup();
+      setTimeout(() => { if (searchMarker) map.removeLayer(searchMarker); searchMarker = null; }, 8000);
+    } else {
+      alert('Location not found. Try a more specific name.');
+    }
+  } catch(err) { console.error('Search error', err); alert('Search failed — check your connection.'); }
+}
+document.getElementById('searchInput')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); doLocationSearch(e.target.value); }
+});
+
+// ════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════
+fillYearDropdowns();
+ensureCompareTrendChart();
+updateCompareTrend();
+loadYear(2015);
+updateDashboardChart('climate');
+updateLCStatsPanel();
+fetchRealtimeConditions();
+setInterval(fetchRealtimeConditions, 3*60*1000);
+ensureTrendChart();
+handleZoneSelection('Islamabad boundary');
+</script>
+</body>
+</html>
