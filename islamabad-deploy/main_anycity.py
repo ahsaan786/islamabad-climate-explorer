@@ -56,8 +56,8 @@ CORS(app)
 # ---------------------------------------------------------------------
 # Real-time weather & AQI configuration
 # ---------------------------------------------------------------------
-OPENWEATHER_API_KEY = os.environ.get("OPENWEATHER_API_KEY", "5fc4d2a88d04f41b24503f4432f093b1")
-WAQI_API_TOKEN      = os.environ.get("WAQI_API_TOKEN", "5ea138e625744513d3cca250ebded61db4ef37d8")
+OPENWEATHER_API_KEY = os.environ.get("OPENWEATHER_API_KEY", "")
+WAQI_API_TOKEN      = os.environ.get("WAQI_API_TOKEN", "")
 
 DEFAULT_LAT = 33.7
 DEFAULT_LON = 73.1
@@ -297,6 +297,20 @@ def _heat_risk_from_year_image(base: ee.Image) -> ee.Image:
     pop_n = pop_r.divide(130).clamp(0, 1)
     return lst_n.multiply(0.6).add(pop_n.multiply(0.4)).rename("HeatRisk").clamp(0, 1).updateMask(lst.mask())
 
+def _dynamic_night_lst(year: int, region: ee.Geometry) -> ee.Image:
+    """Night-time LST for ANY AOI using global MODIS MOD11A2 (Mar–Oct mean, °C)."""
+    year = int(year)
+    start = ee.Date.fromYMD(year, 3, 1)
+    end   = ee.Date.fromYMD(year, 10, 31)
+    col = (ee.ImageCollection("MODIS/061/MOD11A2")
+           .filterBounds(region)
+           .filterDate(start, end)
+           .select("LST_Night_1km"))
+    def _to_c(img):
+        return img.multiply(0.02).subtract(273.15).updateMask(img.neq(0))
+    night = col.map(_to_c).mean().clip(region).rename("LST_Night_C")
+    return night
+
 def _compute_tile_url(layer: str, year: int, aoi_id: str) -> str:
     """Pure computation — called only on cache miss."""
     aoi_geom = get_aoi_geometry(aoi_id) if aoi_id else None
@@ -324,7 +338,16 @@ def _compute_tile_url(layer: str, year: int, aoi_id: str) -> str:
             vis = {"min": 0, "max": 1, "palette": ["white","red"]}
         elif layer == "GREEN":
             img = get_dynamic_greening_priority(year, aoi_geom).select("Greening")
-            vis = {"min": 0.0, "max": 1.0, "palette": ["#ffffcc","#ffeda0","#feb24c","#f03b20","#bd0026"]}
+            vis = {"min": 0.05, "max": 0.45,
+                   "palette": ["#1a9850","#91cf60","#d9ef8b","#fee08b","#fc8d59","#d73027"]}
+        elif layer == "NIGHT":
+            img = _dynamic_night_lst(year, aoi_geom)
+            vis = {"min": 12, "max": 30, "palette": ["#0000ff","#00ffff","#ffff00","#ff8000","#ff0000"]}
+        elif layer == "DELTA":
+            night = _dynamic_night_lst(year, aoi_geom)
+            day   = base.select("LST_C")
+            img = day.subtract(night).rename("DayNight_Delta")
+            vis = {"min": 5, "max": 25, "palette": ["#ffffcc","#fd8d3c","#bd0026"]}
         else:
             raise ValueError(f"Unknown layer: {layer}")
     else:
@@ -352,7 +375,10 @@ def _compute_tile_url(layer: str, year: int, aoi_id: str) -> str:
             vis = {"min": 0.0, "max": 1.0, "palette": ["#ffffcc","#fed976","#fd8d3c","#f03b20","#bd0026"]}
         elif layer == "GREEN":
             img = get_greening_priority_mean().updateMask(get_year_image(year).select("LST_C").mask())
-            vis = {"min": 0.0, "max": 1.0, "palette": ["#ffffcc","#ffeda0","#feb24c","#f03b20","#bd0026"]}
+            # Lower max so the full low→high gradient is visible (values cluster low).
+            # Green (low priority) → yellow → orange → red (high priority to green).
+            vis = {"min": 0.05, "max": 0.45,
+                   "palette": ["#1a9850","#91cf60","#d9ef8b","#fee08b","#fc8d59","#d73027"]}
         elif layer == "NIGHT":
             img = ee.Image(f"users/ahsanahsan520/night_{int(year)}").select("LST_Night_C")
             vis = {"min": 12, "max": 30, "palette": ["#0000ff","#00ffff","#ffff00","#ff8000","#ff0000"]}
